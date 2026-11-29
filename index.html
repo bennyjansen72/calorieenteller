@@ -384,11 +384,14 @@ function workoutSheet(w){
   <div><label>Starttijd</label><input type="time" id="wtm" value="${t0}"></div></div>
   <label>Inspanning</label><div class="seg" id="wl">${LVL.map((l,i)=>`<button data-l="${i}" class="${i===lvl?'sel':''}">${l[0].toUpperCase()+l.slice(1)}</button>`).join('')}</div>
   <label>Verbrande calorieën (netto)</label><input type="number" id="wk" inputmode="numeric" value="${w?w.kcal:0}">
+  <label>Of: totaal van je horloge (Garmin e.d.)</label><input type="number" id="wg2" inputmode="numeric" placeholder="calorieën zoals je horloge ze noemt">
+  <p class="sub" style="margin:-6px 0 12px">Een horloge telt je rustverbruik tijdens de training mee. Ik trek dat er af, zodat het niet dubbel telt.</p>
   <p id="wg" style="margin:-4px 0 12px"></p>
   <button class="btn" id="wok">Opslaan</button>${isNew?'':'<button class="btn del" id="wdel">Verwijderen</button>'}`);
   const calc=()=>{const m=parseInt($('wm').value)||0; if(!manual)$('wk').value=burn(type,m,lvl); $('wg').textContent=SPORTS[type].guess?'Voor deze sport is de MET-waarde een grove schatting.':''};
   $('wt').onclick=e=>{const b=e.target.closest('button');if(!b)return;type=b.dataset.t;[...$('wt').children].forEach(x=>x.classList.toggle('sel',x===b));if(isNew&&!manual)$('wm').value=SPORTS[type].dur;calc()};
   $('wl').onclick=e=>{const b=e.target.closest('button');if(!b)return;lvl=+b.dataset.l;[...$('wl').children].forEach(x=>x.classList.toggle('sel',x===b));calc()};
+  $('wg2').oninput=()=>{const g=parseInt($('wg2').value)||0,m=parseInt($('wm').value)||0;const rest=Math.round((bmr()||0)/1440*m);if(g){manual=true;$('wk').value=Math.max(0,g-rest)}};
   $('wm').oninput=calc; $('wk').oninput=()=>{manual=true}; calc();
   $('wok').onclick=()=>{const min=parseInt($('wm').value);if(!min)return;const kc=parseInt($('wk').value)||0;
     const o=w||null; const tt=new Date(stamp()); 
