@@ -295,7 +295,7 @@ $('undo').onclick=()=>{entries=entries.filter(e=>!lastAdded.includes(e.id));last
 const hm=t=>new Date(t).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
 function setTime(o,v){ if(!/^\d\d:\d\d$/.test(v)) return; const d=new Date(o.t); const [H,M]=v.split(':'); d.setHours(+H,+M,0,0); o.t=d.getTime(); }
 function render(){
-  chips();renderRest();
+  chips();
   const k=dkey(day), today=dkey(new Date()), list=entries.filter(e=>e.d===k).sort((a,b)=>a.t-b.t);
   const ws=workouts.filter(w=>w.d===k), plan=plans[k];
   const total=list.reduce((a,e)=>a+e.kcal,0);
@@ -304,6 +304,7 @@ function render(){
   $('daydate').textContent=day.toLocaleDateString('nl-NL',{day:'numeric',month:'long'});
   $('next').disabled=diff<=0;
   $('total').textContent=total.toLocaleString('nl-NL');
+  renderRest(total,ws);
   renderPlanner(diff===0,plan,ws);
   const rows=[...list.map(e=>({t:e.t,h:`<div class="row tl" data-k="e" data-id="${e.id}"><time>${hm(e.t)}</time><span class="dot ${e.sc}"></span><div class="t"><b>${esc(e.name)}</b><span>${esc(e.amt)}</span></div><div class="k">${e.kcal} <small>kcal</small></div></div>`})),
     ...ws.map(w=>({t:w.t,h:`<div class="row tl" data-k="w" data-id="${w.id}"><time>${hm(w.t)}</time><span class="dot w"></span><div class="t"><b>${SPORTS[w.type].icon} ${SPORTS[w.type].label}</b><span>${w.min} min · ${esc(w.x||LVL[w.lvl])}</span></div><div class="k w">−${w.kcal} <small>kcal</small></div></div>`})),
@@ -526,10 +527,12 @@ function renderBalance(total,ws,isToday){
 // ---------- profiel / rustverbruik ----------
 let prof=load('cal.prof',{w:106,h:185,a:54,s:'m'});
 function bmr(){ if(!prof.a||!prof.s||!prof.w||!prof.h) return null; return Math.round(10*prof.w+6.25*prof.h-5*prof.a+(prof.s==='m'?5:-161)); }
-function renderRest(){
+function renderRest(total,ws){
   const b=bmr(),el=$('rest');
-  if(b){el.className='rest';el.innerHTML='Rustverbruik <b>'+b.toLocaleString('nl-NL')+'</b> <span>kcal per dag</span>'}
-  else{el.className='rest todo';el.textContent='Vul leeftijd en geslacht in voor je rustverbruik'}
+  if(!b){el.className='rest todo';el.textContent='Vul leeftijd en geslacht in voor je energiebalans';return}
+  const d=total-(b+(ws||[]).reduce((x,w)=>x+w.kcal,0));
+  el.className='rest';
+  el.innerHTML=(d<=0?'Tekort':'Overschot')+' <b>'+Math.abs(d).toLocaleString('nl-NL')+'</b> <span>kcal vandaag</span>';
 }
 $('rest').onclick=()=>{
   let sx=prof.s;
@@ -540,7 +543,7 @@ $('rest').onclick=()=>{
   <label>Geslacht</label><div class="seg" id="psx"><button data-s="m" class="${sx==='m'?'sel':''}">Man</button><button data-s="f" class="${sx==='f'?'sel':''}">Vrouw</button></div>
   <button class="btn" id="pok">Opslaan</button>`);
   $('psx').onclick=e=>{const b=e.target.closest('button');if(!b)return;sx=b.dataset.s;[...$('psx').children].forEach(x=>x.classList.toggle('sel',x===b))};
-  $('pok').onclick=()=>{prof={w:parseFloat($('pw').value.replace(',','.'))||null,h:parseFloat($('ph').value)||null,a:parseInt($('pa').value)||null,s:sx};save('cal.prof',prof);renderRest();closeSheet()};
+  $('pok').onclick=()=>{prof={w:parseFloat($('pw').value.replace(',','.'))||null,h:parseFloat($('ph').value)||null,a:parseInt($('pa').value)||null,s:sx};save('cal.prof',prof);render();closeSheet()};
 };
 // ---------- nav ----------
 $('prev').onclick=()=>{day.setDate(day.getDate()-1);render()};
