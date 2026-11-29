@@ -64,6 +64,9 @@ h2{font-size:13px;font-weight:600;color:var(--mu);text-transform:uppercase;lette
 .live span{display:inline-block;background:var(--card);padding:8px 16px;border-radius:18px;box-shadow:0 4px 20px rgba(0,0,0,.2);max-width:100%}
 .chips{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 84px);display:flex;gap:8px;overflow-x:auto;padding:0 14px 6px;-webkit-overflow-scrolling:touch;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}.chips button{flex:none;border:0;border-radius:18px;background:var(--card);color:var(--tx);padding:8px 14px;font-size:14px;box-shadow:0 2px 10px rgba(0,0,0,.15);white-space:nowrap}.chips button small{color:var(--mu)}.chips button:before{content:'+ ';color:var(--ac2);font-weight:700}
 .step{display:flex;align-items:center;justify-content:space-between;background:var(--in);border-radius:14px;padding:6px;margin-bottom:12px}.step button{width:44px;height:44px;border-radius:12px;border:0;background:var(--card);color:var(--tx);font-size:24px}.step b{font-size:17px}
+.th{width:34px;height:34px;border-radius:9px;object-fit:cover;flex:none}.photo{width:100%;max-height:200px;border-radius:14px;object-fit:cover;margin-bottom:10px;display:none}.photo.on{display:block}
+.mrow{padding:10px 0;border-top:1px solid var(--ln)}.mrow:first-child{border-top:0}.mrow .h{display:flex;justify-content:space-between;font-weight:600;text-transform:capitalize}.mrow .h span:last-child{text-transform:none}.mrow .seg{margin:8px 0 0}.mrow .seg button{height:34px;font-size:13px;flex:1 1 20%}
+.chp{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.chp button{border:0;border-radius:16px;background:var(--in);color:var(--tx);padding:8px 13px;font-size:14px}
 .tl{gap:10px}.tl time{width:44px;flex:none;color:var(--mu);font-size:13px;font-variant-numeric:tabular-nums}
 .dot.w{background:#0a84ff}.dot.p{background:transparent;border:2px dashed var(--mu);width:10px;height:10px}
 .tl .k.w{color:#0a84ff}.row.plan .t b{color:var(--mu)}
@@ -82,7 +85,7 @@ h2{font-size:13px;font-weight:600;color:var(--mu);text-transform:uppercase;lette
 .scan .r{display:flex;gap:8px}.scan .r input{flex:1;height:44px;border-radius:12px;border:0;background:#2c2c2e;color:#fff;padding:0 14px;font-size:16px;min-width:0}
 .scan .r button{height:44px;padding:0 16px;border:0;border-radius:12px;background:#2c2c2e;color:#fff;font-size:15px}.scan .r button.pri{background:var(--ac);color:#000;font-weight:600}
 .scanbtn{width:52px;height:52px;border-radius:26px;border:0;background:var(--in);color:var(--tx);flex:none;display:grid;place-items:center}.scanbtn svg{width:26px;height:26px}
-.dock.typing .scanbtn{display:none}
+.dock.typing .scanbtn{display:none}.scanbtn{width:46px;height:46px}
 .toast{position:fixed;left:16px;right:16px;max-width:528px;margin:0 auto;bottom:calc(env(safe-area-inset-bottom) + 90px);background:var(--card);border-radius:16px;padding:12px 16px;box-shadow:0 8px 30px rgba(0,0,0,.3);display:flex;gap:12px;align-items:center;transform:translateY(30px);opacity:0;pointer-events:none;transition:.25s}
 .toast.show{transform:none;opacity:1;pointer-events:auto}
 .toast div{flex:1;font-size:15px}.toast button{background:none;border:0;color:var(--ac2);font-weight:600;font-size:16px;padding:6px}
@@ -119,6 +122,7 @@ h2{font-size:13px;font-weight:600;color:var(--mu);text-transform:uppercase;lette
 <div class="toast" id="toast"><div id="toasttxt"></div><button id="undo">Ongedaan</button></div>
 
 <div class="dock" id="dock"><div class="in">
+  <button class="scanbtn" id="photobtn" aria-label="Foto of omschrijving"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 4l-1.8 2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.2L15 4H9zm3 5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg></button>
   <button class="scanbtn" id="scanbtn" aria-label="Scan streepjescode"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5h2v14H3zm4 0h1v14H7zm3 0h3v14h-3zm5 0h1v14h-1zm3 0h3v14h-3z"/></svg></button>
   <input id="txt" placeholder="Wat heb je gegeten of gedronken?" enterkeyhint="send" autocomplete="off" autocapitalize="off">
   <button class="send" id="send" aria-label="Toevoegen">↑</button>
@@ -126,7 +130,7 @@ h2{font-size:13px;font-weight:600;color:var(--mu);text-transform:uppercase;lette
 </div></div>
 
 <div class="scan" id="scan"><video id="scanvideo" playsinline muted></video><div class="frame"></div>
-  <div class="bar2"><p id="scanmsg">Houd de streepjescode in het kader</p>
+  <div class="bar2"><p id="scanmsg">Houd de streepjescode of QR-code in het kader</p>
   <div class="r"><input id="scancode" inputmode="numeric" placeholder="of typ de cijfers"><button class="pri" id="scango">Zoek</button></div>
   <div class="r"><button id="scanpic" style="flex:1">Foto kiezen</button><input type="file" id="scanfile" accept="image/*" hidden><button id="scanx" style="flex:1">Sluiten</button></div></div></div>
 <div class="sheetbg" id="sheetbg"><div class="sheet" id="sheet"></div></div>
@@ -239,9 +243,9 @@ function extractTime(raw){
   }
   return {text:t.replace(/\s+/g,' ').trim(),t:ts};
 }
-function addItems(items,tm){
+function addItems(items,tm,img){
   const t=tm||stamp(), ids=[];
-  items.forEach((it,i)=>{const e={id:Date.now()+i+Math.random(),d:dkey(day),t:t+i,name:it.name,amt:it.amt,kcal:it.kcal,sc:it.sc,cat:it.cat,count:it.count??null,unit:it.unit??null};entries.push(e);ids.push(e.id)});
+  items.forEach((it,i)=>{const e={id:Date.now()+i+Math.random(),d:dkey(day),t:t+i,name:it.name,amt:it.amt,kcal:it.kcal,sc:it.sc,cat:it.cat,count:it.count??null,unit:it.unit??null};if(img)e.img=img;entries.push(e);ids.push(e.id)});
   save('cal.entries',entries); lastAdded=ids; render();
   const k=items.reduce((a,b)=>a+b.kcal,0), hm=new Date(t).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
   toast(items.map(i=>i.name).join(', ')+' · '+k+' kcal · '+hm);
@@ -283,7 +287,7 @@ function nextUnknown(){ pending.unknown.shift(); closeSheet(); if(pending.unknow
 function edit(id){
   const e=entries.find(x=>x.id===id); if(!e) return;
   const per=e.count?e.kcal/e.count:null;
-  openSheet(`<h3>${esc(e.name)}</h3><p id="eamt">${esc(e.amt)}</p>
+  openSheet(`<h3>Aanpassen</h3><label>Naam</label><input type="text" id="en" value="${esc(e.name)}" style="width:100%;height:52px;border:0;border-radius:14px;background:var(--in);color:var(--tx);font-size:18px;padding:0 16px;margin-bottom:10px"><p id="eamt">${esc(e.amt)}</p>
   ${per!=null?`<div class="step"><button id="emin">−</button><b id="ecnt">${e.count}×</b><button id="eplus">+</button></div>`:''}
   <input type="number" id="ek" inputmode="numeric" value="${e.kcal}">
   <label>Tijd</label><input type="time" id="et" value="${hm(e.t)}">
@@ -293,7 +297,7 @@ function edit(id){
     $('eplus').onclick=()=>upd(e.count+1);
     $('emin').onclick=()=>{if(e.count>1)upd(e.count-1);else if(e.count>.5)upd(.5)};
   }
-  $('eok').onclick=()=>{const k=parseInt($('ek').value);if(k>=0){e.kcal=k}setTime(e,$('et').value);save('cal.entries',entries);render();closeSheet()};
+  $('eok').onclick=()=>{const k=parseInt($('ek').value);if(k>=0){e.kcal=k}const nn=$('en').value.trim();if(nn)e.name=nn;setTime(e,$('et').value);save('cal.entries',entries);render();closeSheet()};
   $('edel').onclick=()=>{entries=entries.filter(x=>x!==e);save('cal.entries',entries);render();closeSheet()};
 }
 function openSheet(h){$('sheet').innerHTML=h;$('sheetbg').classList.add('show')}
@@ -302,7 +306,7 @@ $('sheetbg').onclick=e=>{if(e.target===$('sheetbg')){closeSheet();if(pending){pe
 
 // ---------- toast ----------
 let tt;
-function toast(msg){ $('toasttxt').textContent=msg; $('toast').classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>$('toast').classList.remove('show'),4500); }
+function toast(msg){ $('toasttxt').textContent=msg; $('toast').classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>$('toast').classList.remove('show'),9000); }
 $('undo').onclick=()=>{entries=entries.filter(e=>!lastAdded.includes(e.id));lastAdded=[];save('cal.entries',entries);render();$('toast').classList.remove('show')};
 
 // ---------- render ----------
@@ -320,7 +324,7 @@ function render(){
   $('total').textContent=total.toLocaleString('nl-NL');
   renderRest(total,ws);
   renderPlanner(diff===0,plan,ws);
-  const rows=[...list.map(e=>({t:e.t,h:`<div class="row tl" data-k="e" data-id="${e.id}"><time>${hm(e.t)}</time><span class="dot ${e.sc}"></span><div class="t"><b>${esc(e.name)}</b><span>${esc(e.amt)}</span></div><div class="k">${e.kcal} <small>kcal</small></div></div>`})),
+  const rows=[...list.map(e=>({t:e.t,h:`<div class="row tl" data-k="e" data-id="${e.id}"><time>${hm(e.t)}</time>${e.img?`<img class="th" src="${e.img}">`:`<span class="dot ${e.sc}"></span>`}<div class="t"><b>${esc(e.name)}</b><span>${esc(e.amt)}</span></div><div class="k">${e.kcal} <small>kcal</small></div></div>`})),
     ...ws.map(w=>({t:w.t,h:`<div class="row tl" data-k="w" data-id="${w.id}"><time>${hm(w.t)}</time><span class="dot w"></span><div class="t"><b>${SPORTS[w.type].icon} ${SPORTS[w.type].label}</b><span>${w.min} min · ${esc(w.x||LVL[w.lvl])}</span></div><div class="k w">−${w.kcal} <small>kcal</small></div></div>`})),
     ...(plan&&plan.type&&!ws.length?[{t:atTime(...plan.time.split(':').map(Number)),h:`<div class="row tl plan" data-k="p"><time>${plan.time}</time><span class="dot p"></span><div class="t"><b>${SPORTS[plan.type].icon} ${SPORTS[plan.type].label} gepland</b><span>${plan.min} min</span></div></div>`}]:[])]
     .sort((a,b)=>a.t-b.t);
@@ -367,21 +371,42 @@ function scanStop(){ try{ zxReader&&zxReader.reset() }catch(e){} $('scan').class
 async function scanStart(){
   $('scan').classList.add('show'); $('scanmsg').textContent='Camera starten…';
   try{
-    const Z=await zx(); const h=new Map(); h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.EAN_8,Z.BarcodeFormat.UPC_A,Z.BarcodeFormat.UPC_E]);
+    const Z=await zx(); const h=new Map(); h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.EAN_8,Z.BarcodeFormat.UPC_A,Z.BarcodeFormat.UPC_E,Z.BarcodeFormat.QR_CODE,Z.BarcodeFormat.DATA_MATRIX]);
     zxReader=new Z.BrowserMultiFormatReader(h);
-    await zxReader.decodeFromConstraints({video:{facingMode:{ideal:'environment'}}},'scanvideo',(res)=>{ if(res){ const c=res.getText(); scanStop(); lookup(c); } });
+    await zxReader.decodeFromConstraints({video:{facingMode:{ideal:'environment'}}},'scanvideo',(res)=>{ if(res){ const c=res.getText(); scanStop(); handleScan(c); } });
     $('scanmsg').textContent='Houd de streepjescode in het kader';
   }catch(e){ console.error(e); $('scanmsg').textContent='Geen toegang tot de camera. Kies een foto of typ de cijfers.'; }
 }
-$('scanbtn').onclick=scanStart; $('scanx').onclick=scanStop;
-$('scango').onclick=()=>{const c=$('scancode').value.replace(/\D/g,'');if(c.length>=8){scanStop();lookup(c)}};
+$('scanbtn').onclick=scanStart; $('photobtn').onclick=mealSheet; $('scanx').onclick=scanStop;
+$('scango').onclick=()=>{const c=$('scancode').value.replace(/\D/g,'');if(c.length>=8){scanStop();handleScan(c)}};
 $('scanpic').onclick=()=>$('scanfile').click();
 $('scanfile').onchange=async()=>{
   const f=$('scanfile').files[0]; if(!f) return; $('scanmsg').textContent='Foto lezen…';
-  try{ const Z=await zx(); const r=new Z.BrowserMultiFormatReader(); const url=URL.createObjectURL(f); const res=await r.decodeFromImageUrl(url); scanStop(); lookup(res.getText()); }
+  try{ const Z=await zx(); const r=new Z.BrowserMultiFormatReader(); const url=URL.createObjectURL(f); const res=await r.decodeFromImageUrl(url); scanStop(); handleScan(res.getText()); }
   catch(e){ $('scanmsg').textContent='Geen streepjescode gevonden op de foto. Probeer scherper of typ de cijfers.'; }
   $('scanfile').value='';
 };
+// QR/streepjescode: haal er een productnummer uit, anders melden wat erin staat
+function handleScan(text){
+  text=(text||'').trim();
+  let code=null;
+  if(/^\d{8,14}$/.test(text)) code=text;
+  else{
+    const m=text.match(/\/01\/(\d{14})/)||text.match(/[?&](?:gtin|ean|barcode|upc|code)=(\d{8,14})/i)||text.match(/\b(\d{13})\b/);
+    if(m) code=m[1];
+  }
+  if(code){ if(code.length===14&&code[0]==='0') code=code.slice(1); lookup(code); return; }
+  const isUrl=/^https?:\/\//i.test(text);
+  openSheet(`<h3>QR-code gelezen</h3><p>${isUrl?'Deze code bevat een webadres, maar geen productnummer. Ik kan die pagina niet vanuit de app openen om er calorieën uit te halen.':'Deze code bevat geen productnummer dat ik herken.'}</p>
+  <p style="word-break:break-all;color:var(--tx);font-size:13px">${esc(text.slice(0,200))}</p>
+  <button class="btn" id="qmanual">Zelf invullen</button>${isUrl?'<button class="btn del" id="qopen" style="color:var(--ac2)">Pagina openen in Safari</button>':''}`);
+  $('qmanual').onclick=()=>{closeSheet();barcodeSheet('qr'+Date.now(),{name:'',kcal100:null,serving:null,sc:'m',missing:true,noRemember:true})};
+  if(isUrl)$('qopen').onclick=()=>window.open(text,'_blank','noopener');
+}
+function prodFrom(q){
+  const n=q.nutriments||{}, k=n['energy-kcal_100g']??(n['energy_100g']?n['energy_100g']/4.184:null), g=q.nutriscore_grade;
+  return {name:[(q.brands||'').split(',')[0],q.product_name].filter(Boolean).join(' ')||'Product '+(q.code||''),kcal100:k!=null?Math.round(k):null,serving:parseFloat(q.serving_quantity)||null,sc:g?(g<='b'?'g':g==='c'?'m':'s'):'m',code:q.code};
+}
 async function lookup(code){
   let p=codes[code];
   if(!p){
@@ -389,13 +414,26 @@ async function lookup(code){
     try{
       const r=await fetch('https://world.openfoodfacts.org/api/v2/product/'+code+'.json?fields=product_name,brands,nutriments,serving_quantity,nutriscore_grade');
       const j=await r.json();
-      if(j.status===1&&j.product){const q=j.product,n=q.nutriments||{};
-        const k=n['energy-kcal_100g']??(n['energy_100g']?n['energy_100g']/4.184:null);
-        const g=q.nutriscore_grade; 
-        p={name:[(q.brands||'').split(',')[0],q.product_name].filter(Boolean).join(' ')||'Product '+code,kcal100:k!=null?Math.round(k):null,serving:parseFloat(q.serving_quantity)||null,sc:g?(g<='b'?'g':g==='c'?'m':'s'):'m'};}
+      if(j.status===1&&j.product){p=prodFrom(j.product)}
     }catch(e){ console.error(e) }
   }
   barcodeSheet(code,p||{name:'',kcal100:null,serving:null,sc:'m',missing:true});
+}
+function searchSheet(q0){
+  openSheet(`<h3>Ander product zoeken</h3><p>Zoek op naam in Open Food Facts en kies het juiste product.</p>
+  <input type="text" id="sq" value="${esc(q0||'')}" placeholder="bijv. halfvolle melk campina" style="width:100%;height:52px;border:0;border-radius:14px;background:var(--in);color:var(--tx);font-size:18px;padding:0 16px;margin-bottom:10px">
+  <button class="btn" id="sgo">Zoeken</button><div id="sres"></div>`);
+  const go=async()=>{
+    const q=$('sq').value.trim(); if(!q)return; $('sres').innerHTML='<p class="sub" style="margin-top:12px">Zoeken…</p>';
+    try{
+      const r=await fetch('https://world.openfoodfacts.org/cgi/search.pl?search_simple=1&action=process&json=1&page_size=8&cc=nl&lc=nl&fields=code,product_name,brands,nutriments,serving_quantity,nutriscore_grade&search_terms='+encodeURIComponent(q));
+      const j=await r.json(); const list=(j.products||[]).map(prodFrom).filter(x=>x.kcal100!=null&&x.name);
+      if(!list.length){$('sres').innerHTML='<p class="sub" style="margin-top:12px">Niets gevonden. Probeer andere woorden, of vul het zelf in.</p>';return}
+      $('sres').innerHTML='<div style="margin-top:12px">'+list.map((x,i)=>`<div class="mrow" data-i="${i}" style="cursor:pointer"><div class="h"><span>${esc(x.name)}</span><span>${x.kcal100} kcal</span></div><span class="sub" style="margin:0">per 100 g of ml</span></div>`).join('')+'</div>';
+      $('sres').onclick=e=>{const r=e.target.closest('.mrow');if(r)barcodeSheet(list[+r.dataset.i].code||('zoek'+Date.now()),list[+r.dataset.i])};
+    }catch(e){$('sres').innerHTML='<p class="sub" style="margin-top:12px">Zoeken lukt nu niet. Controleer je internet of vul het zelf in.</p>'}
+  };
+  $('sgo').onclick=go;
 }
 function barcodeSheet(code,p){
   let sc=p.sc; const known=p.kcal100!=null;
@@ -405,15 +443,67 @@ function barcodeSheet(code,p){
   <label>Hoeveel heb je gehad? (gram of ml)</label><input type="number" id="bg" inputmode="numeric" value="${p.serving||100}">
   <p id="bres" style="font-size:20px;font-weight:600;color:var(--tx);margin:-2px 0 12px"></p>
   <div class="seg" id="bsc"><button data-s="g" class="${sc==='g'?'sel':''}">Goed</button><button data-s="m" class="${sc==='m'?'sel':''}">Met mate</button><button data-s="s" class="${sc==='s'?'sel':''}">Minder goed</button></div>
-  <button class="btn" id="bok">Toevoegen</button>`);
+  <button class="btn" id="bok">Toevoegen</button>
+  <div class="pbtn"><button id="brescan">Scan opnieuw</button><button id="bsearch">Ander product zoeken</button></div>`);
+  $('brescan').onclick=()=>{closeSheet();scanStart()};
+  $('bsearch').onclick=()=>searchSheet(p.name);
   const k100=()=>known?p.kcal100:(parseFloat($('bk').value)||0);
   const upd=()=>{$('bres').textContent=Math.round(k100()*(parseFloat($('bg').value)||0)/100)+' kcal'};
   $('bg').oninput=upd; if(!known)$('bk').oninput=upd; upd();
   $('bsc').onclick=e=>{const b=e.target.closest('button');if(!b)return;sc=b.dataset.s;[...$('bsc').children].forEach(x=>x.classList.toggle('sel',x===b))};
   $('bok').onclick=()=>{
     const name=p.name||($('bn')?$('bn').value.trim():'')||'Product '+code, k=k100(), g=parseFloat($('bg').value)||0; if(!k||!g) return;
-    codes[code]={name,kcal100:k,serving:g,sc}; save('cal.codes',codes);
+    if(!p.noRemember){codes[code]={name,kcal100:k,serving:g,sc}; save('cal.codes',codes);}
     addItems([{name,kcal:Math.round(k*g/100),sc,cat:'eigen',amt:g+' g'}]); closeSheet();
+  };
+}
+// ---------- foto + omschrijving ----------
+async function thumb(file){
+  const bmp=await createImageBitmap(file); const sc=Math.min(1,360/Math.max(bmp.width,bmp.height));
+  const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
+  c.getContext('2d').drawImage(bmp,0,0,c.width,c.height); return c.toDataURL('image/jpeg',.6);
+}
+function dictate(cb){
+  if(!SR){toast('Spraak werkt hier niet. Gebruik de microfoon op je toetsenbord.');return}
+  const r=new SR();r.lang='nl-NL';r.interimResults=false;r.onresult=e=>cb(e.results[0][0].transcript);r.onerror=()=>{};r.start();
+}
+const EXTRAS=[['saus','pastasaus'],['kaas','kaas'],['olie of boter','olijfolie'],['dressing','dressing'],['mayonaise','mayonaise'],['frietsaus','frietsaus'],['room','slagroom']];
+function mealSheet(){
+  let img=null, items=[], unknown=[];
+  openSheet(`<h3>Wat eet je?</h3><p>Foto's blijven op je telefoon. De app kan zelf geen foto's herkennen: vertel wat het is, dan schat ik de calorieën met je hulp.</p>
+  <img class="photo" id="mph" alt="">
+  <div class="pbtn" style="margin:0 0 12px"><button id="mcam">📷 Foto maken</button><button id="mlib">🖼 Kies foto</button></div>
+  <input type="file" id="mf1" accept="image/*" capture="environment" hidden><input type="file" id="mf2" accept="image/*" hidden>
+  <label>Wat is het? Typ of spreek</label>
+  <div style="display:flex;gap:8px;margin-bottom:12px"><input type="text" id="mtx" placeholder="bijv. pasta met kip en room" style="flex:1;height:52px;border:0;border-radius:14px;background:var(--in);color:var(--tx);font-size:17px;padding:0 16px;min-width:0"><button id="mmic" style="width:52px;border:0;border-radius:14px;background:var(--in);font-size:20px">🎤</button></div>
+  <button class="btn" id="mgo">Schatten</button><div id="mres"></div>`);
+  const setImg=async f=>{if(!f)return;img=await thumb(f);$('mph').src=img;$('mph').classList.add('on')};
+  $('mcam').onclick=()=>$('mf1').click(); $('mlib').onclick=()=>$('mf2').click();
+  $('mf1').onchange=()=>setImg($('mf1').files[0]); $('mf2').onchange=()=>setImg($('mf2').files[0]);
+  $('mmic').onclick=()=>dictate(t=>{$('mtx').value=($('mtx').value+' '+t).trim()});
+  const total=()=>items.reduce((a,i)=>a+Math.round(i.kcal*i.mult),0)+unknown.reduce((a,u)=>a+(parseInt(u.k)||0),0);
+  const draw=()=>{
+    $('mres').innerHTML=`<h2 style="margin:18px 0 4px">Schatting</h2>
+    ${items.map((i,n)=>`<div class="mrow"><div class="h"><span>${esc(i.name)} <small style="color:var(--mu);font-weight:400">${esc(i.amt)}</small></span><span>${Math.round(i.kcal*i.mult)} kcal</span></div>
+      <div class="seg" data-n="${n}">${[['klein',.7],['normaal',1],['groot',1.5],['dubbel',2]].map(([l,m])=>`<button data-m="${m}" class="${i.mult===m?'sel':''}">${l}</button>`).join('')}</div></div>`).join('')}
+    ${unknown.map((u,n)=>`<div class="mrow"><div class="h"><span>${esc(u.name)}</span></div><p class="sub" style="margin:4px 0 6px">Dit ken ik niet. Hoeveel calorieën denk je?</p><input type="number" inputmode="numeric" class="uk" data-n="${n}" value="${u.k||''}" placeholder="kcal" style="width:100%;height:44px;border:0;border-radius:12px;background:var(--in);color:var(--tx);font-size:17px;padding:0 14px"></div>`).join('')}
+    <p class="sub" style="margin:12px 0 0">Zat er ook nog iets bij?</p>
+    <div class="chp" id="mex">${EXTRAS.map(([l])=>`<button data-l="${l}">+ ${l}</button>`).join('')}</div>
+    <p class="big" style="margin:6px 0 10px">Totaal: ${total()} kcal</p>
+    <button class="btn" id="madd">Toevoegen</button>`;
+    document.querySelectorAll('#mres .seg').forEach(sg=>sg.onclick=e=>{const b=e.target.closest('button');if(!b)return;items[+sg.dataset.n].mult=parseFloat(b.dataset.m);draw()});
+    document.querySelectorAll('#mres .uk').forEach(inp=>inp.oninput=()=>{unknown[+inp.dataset.n].k=inp.value;const t=document.querySelector('#mres .big');if(t)t.textContent='Totaal: '+total()+' kcal'});
+    $('mex').onclick=e=>{const b=e.target.closest('button');if(!b)return;const ex=EXTRAS.find(x=>x[0]===b.dataset.l);const r=parseSeg(ex[1],null);if(r&&r.kcal){r.mult=1;items.push(r);draw()}};
+    $('madd').onclick=()=>{
+      const out=items.map(i=>({...i,kcal:Math.round(i.kcal*i.mult),amt:i.mult!==1?i.amt+' ('+(i.mult<1?'klein':i.mult===1.5?'groot':'dubbel')+')':i.amt}));
+      unknown.forEach(u=>{const k=parseInt(u.k);if(k)out.push({name:u.name,kcal:k,sc:'m',cat:'eigen',amt:'schatting'})});
+      if(!out.length)return; addItems(out,null,img); closeSheet();
+    };
+  };
+  $('mgo').onclick=()=>{
+    const x=extractTime($('mtx').value); const r=parse(x.text);
+    if(!r.items.length&&!r.unknown.length){toast('Vertel kort wat het is, bijvoorbeeld “lasagne” of “pizza met salami”.');return}
+    items=r.items.map(i=>({...i,mult:1})); unknown=r.unknown.map(n=>({name:n,k:''})); draw();
   };
 }
 // ---------- veelgebruikt ----------
