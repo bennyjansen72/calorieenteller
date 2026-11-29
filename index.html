@@ -306,7 +306,7 @@ function render(){
   $('total').textContent=total.toLocaleString('nl-NL');
   renderPlanner(diff===0,plan,ws);
   const rows=[...list.map(e=>({t:e.t,h:`<div class="row tl" data-k="e" data-id="${e.id}"><time>${hm(e.t)}</time><span class="dot ${e.sc}"></span><div class="t"><b>${esc(e.name)}</b><span>${esc(e.amt)}</span></div><div class="k">${e.kcal} <small>kcal</small></div></div>`})),
-    ...ws.map(w=>({t:w.t,h:`<div class="row tl" data-k="w" data-id="${w.id}"><time>${hm(w.t)}</time><span class="dot w"></span><div class="t"><b>${SPORTS[w.type].icon} ${SPORTS[w.type].label}</b><span>${w.min} min · ${LVL[w.lvl]}</span></div><div class="k w">−${w.kcal} <small>kcal</small></div></div>`})),
+    ...ws.map(w=>({t:w.t,h:`<div class="row tl" data-k="w" data-id="${w.id}"><time>${hm(w.t)}</time><span class="dot w"></span><div class="t"><b>${SPORTS[w.type].icon} ${SPORTS[w.type].label}</b><span>${w.min} min · ${esc(w.x||LVL[w.lvl])}</span></div><div class="k w">−${w.kcal} <small>kcal</small></div></div>`})),
     ...(plan&&plan.type&&!ws.length?[{t:atTime(...plan.time.split(':').map(Number)),h:`<div class="row tl plan" data-k="p"><time>${plan.time}</time><span class="dot p"></span><div class="t"><b>${SPORTS[plan.type].icon} ${SPORTS[plan.type].label} gepland</b><span>${plan.min} min</span></div></div>`}]:[])]
     .sort((a,b)=>a.t-b.t);
   if(!rows.length){ $('list').innerHTML='<div class="card"><div class="empty"><b>Nog niets genoteerd</b>Tik op de microfoon en zeg bijvoorbeeld<br>“een bruine boterham met kaas en een glas melk om half 9”.</div></div>'; }
@@ -354,6 +354,49 @@ function chips(){
   $('chips').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;const e=top[+b.dataset.i].e;
     addItems([{name:e.name,amt:e.amt,kcal:e.kcal,sc:e.sc,cat:e.cat,count:e.count,unit:e.unit}])};
 }
+// ---------- screenshot lezen (lokaal, tesseract.js) ----------
+let ocrWorker=null;
+function loadScript(src){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=no;document.head.appendChild(e)})}
+async function prepImage(file){
+  const bmp=await createImageBitmap(file);
+  const sc=Math.min(2,1800/bmp.width), W=Math.round(bmp.width*sc), H=Math.round(bmp.height*sc);
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(bmp,0,0,W,H);
+  const im=x.getImageData(0,0,W,H),d=im.data;let sum=0;
+  for(let i=0;i<d.length;i+=4){const g=.3*d[i]+.59*d[i+1]+.11*d[i+2];d[i]=d[i+1]=d[i+2]=g;sum+=g}
+  const dark=sum/(d.length/4)<110;
+  for(let i=0;i<d.length;i+=4){let g=d[i];if(dark)g=255-g;g=Math.max(0,Math.min(255,(g-128)*1.4+128));d[i]=d[i+1]=d[i+2]=g}
+  x.putImageData(im,0,0);return c;
+}
+async function ocrText(file){
+  if(!window.Tesseract) await loadScript('ocr/tesseract.min.js');
+  if(!ocrWorker) ocrWorker=await Tesseract.createWorker('eng',1,{workerPath:'ocr/worker.min.js',corePath:'ocr/core',langPath:'ocr/lang',gzip:true});
+  const c=await prepImage(file);
+  const r=await ocrWorker.recognize(c);
+  return r.data.text;
+}
+const MON={jan:0,feb:1,mrt:2,mar:2,apr:3,mei:4,may:4,jun:5,jul:6,aug:7,sep:8,okt:9,oct:9,nov:10,dec:11};
+function parseShot(text){
+  const t=text.replace(/\r/g,''), low=t.toLowerCase(), out={};
+  const sp=SPORT_KW.find(([,r])=>r.test(low.replace(/hardlopen|hardlop/g,'hardlop')));
+  if(/hardlop|running|\brun\b/.test(low)) out.type='hardlopen'; else if(sp) out.type=sp[0];
+  const dm=low.match(/(\d{1,2})\s*(jan|feb|mrt|mar|apr|mei|may|jun|jul|aug|sep|okt|oct|nov|dec)[a-z]*\.?\s*[@a-z]*\s*(\d{1,2})[:.](\d{2})/);
+  if(dm){const d=new Date();d.setMonth(MON[dm[2]],+dm[1]);out.date=d;out.time=String(+dm[3]).padStart(2,'0')+':'+dm[4]}
+  else{const m=low.match(/@\s*(\d{1,2})[:.](\d{2})/);if(m)out.time=String(+m[1]).padStart(2,'0')+':'+m[2]}
+  const du=t.match(/\b(\d{1,2}):(\d{2}):(\d{2})\b/);
+  if(du) out.min=Math.round(+du[1]*60+ +du[2]+ +du[3]/60);
+  // calorieën: getal op dezelfde regel of net boven het woord 'calorie'
+  const lines=t.split('\n').map(l=>l.trim()).filter(Boolean);
+  const clean=l=>l.replace(/\d{1,2}:\d{2}(:\d{2})?/g,' ').replace(/\d+[.,]\d+/g,' ');
+  const ci=lines.findIndex(l=>/calori|kcal|calor/i.test(l));
+  if(ci>=0){for(const j of [ci,ci-1,ci+1]){if(j<0||j>=lines.length)continue;const m=clean(lines[j]).match(/\b(\d{2,4})\b/g);if(m){const v=m.map(Number).filter(n=>n>=30&&n<=6000);if(v.length){out.kcal=v[v.length-1];break}}}}
+  const km=t.match(/(\d+[.,]\d+)\s*km/i);
+  const hr=t.match(/\b(\d{2,3})\s*bpm/i);
+  const ex=[km&&km[1].replace('.',',')+' km',hr&&'gem. '+hr[1]+' bpm'].filter(Boolean).join(' · ');
+  if(ex) out.extra=ex;
+  return out;
+}
+async function readShot(file){const text=await ocrText(file);window.__ocr=text;return parseShot(text)}
+
 // ---------- sport ----------
 const SPORTS={
   hardlopen:{label:'Hardlopen',icon:'🏃',met:[8.3,9.8,11.8],dur:45,guess:false},
@@ -368,17 +411,19 @@ let plans=load('cal.plans',{});
 const weight=()=>prof.w||106;
 // netto verbranding bovenop je rustverbruik: (MET-1) x kg x uren
 const burn=(type,min,lvl)=>Math.round((SPORTS[type].met[lvl]-1)*weight()*min/60);
-function addWorkout({type,min,lvl,t,kcal}){
-  const w={id:Date.now()+Math.random(),d:dkey(day),t:t||stamp(),type,min,lvl,kcal:kcal??burn(type,min,lvl)};
+function addWorkout({type,min,lvl,t,kcal,d,x}){
+  const w={id:Date.now()+Math.random(),d:d||dkey(day),x:x||null,t:t||stamp(),type,min,lvl,kcal:kcal??burn(type,min,lvl)};
   workouts.push(w);save('cal.workouts',workouts);render();
   toast(SPORTS[type].icon+' '+SPORTS[type].label+' · '+min+' min · −'+w.kcal+' kcal');
 }
 function workoutSheet(w){
   const isNew=!w; let type=w?w.type:'hardlopen', lvl=w?w.lvl:1, manual=!!w&&w.kcal!==burn(w.type,w.min,w.lvl);
   const now=new Date(), pl=plans[dkey(day)];
+  let wdate=null,wextra=null;
   const t0=w?hm(w.t):(pl&&pl.type?pl.time:hm(now));
   if(!w&&pl&&pl.type){type=pl.type}
   openSheet(`<h3>${isNew?'Sport toevoegen':'Sport aanpassen'}</h3><p>Verbranding is een schatting (MET x gewicht x tijd). Heb je een horloge, pas het getal dan aan.</p>
+  ${isNew?'<button class="btn" id="wshot" style="background:var(--in);color:var(--tx);margin-bottom:6px">📷 Screenshot van je horloge inlezen</button><input type="file" id="wfile" accept="image/*" hidden><p class="sub" id="wstat" style="margin-bottom:14px">Wordt op je telefoon gelezen. Er wordt niets verstuurd.</p>':''}
   <div class="seg" id="wt">${Object.entries(SPORTS).map(([k,v])=>`<button data-t="${k}" class="${k===type?'sel':''}">${v.icon} ${v.label}</button>`).join('')}</div>
   <div class="grid"><div><label>Duur (min)</label><input type="number" id="wm" inputmode="numeric" value="${w?w.min:(pl&&pl.type===type?pl.min:SPORTS[type].dur)}"></div>
   <div><label>Starttijd</label><input type="time" id="wtm" value="${t0}"></div></div>
@@ -393,10 +438,30 @@ function workoutSheet(w){
   $('wl').onclick=e=>{const b=e.target.closest('button');if(!b)return;lvl=+b.dataset.l;[...$('wl').children].forEach(x=>x.classList.toggle('sel',x===b));calc()};
   $('wg2').oninput=()=>{const g=parseInt($('wg2').value)||0,m=parseInt($('wm').value)||0;const rest=Math.round((bmr()||0)/1440*m);if(g){manual=true;$('wk').value=Math.max(0,g-rest)}};
   $('wm').oninput=calc; $('wk').oninput=()=>{manual=true}; calc();
+  if(isNew){
+    $('wshot').onclick=()=>$('wfile').click();
+    $('wfile').onchange=async()=>{
+      const f=$('wfile').files[0]; if(!f) return;
+      $('wstat').textContent='Bezig met lezen… de eerste keer kan dit even duren.';
+      try{
+        const r=await readShot(f);
+        if(r.type){type=r.type;[...$('wt').children].forEach(x=>x.classList.toggle('sel',x.dataset.t===type))}
+        if(r.min) $('wm').value=r.min;
+        if(r.time) $('wtm').value=r.time;
+        if(r.date) wdate=r.date;
+        wextra=r.extra||null;
+        manual=false; calc();
+        if(r.kcal){ $('wg2').value=r.kcal; $('wg2').oninput(); }
+        const got=[r.type&&SPORTS[r.type].label,r.min&&r.min+' min',r.time&&'start '+r.time,r.kcal&&r.kcal+' kcal'].filter(Boolean);
+        $('wstat').textContent=got.length?'Gelezen: '+got.join(', ')+'. Controleer en tik op Opslaan.':'Ik kon er niets uit lezen. Vul het zelf in.';
+      }catch(err){ $('wstat').textContent='Lezen is niet gelukt. Vul het zelf in.'; console.error(err) }
+      $('wfile').value='';
+    };
+  }
   $('wok').onclick=()=>{const min=parseInt($('wm').value);if(!min)return;const kc=parseInt($('wk').value)||0;
     const o=w||null; const tt=new Date(stamp()); 
     if(w){w.type=type;w.min=min;w.lvl=lvl;w.kcal=kc;setTime(w,$('wtm').value);save('cal.workouts',workouts);render()}
-    else{const d=new Date(day);const [H,M]=$('wtm').value.split(':').map(Number);d.setHours(H||0,M||0,0,0);addWorkout({type,min,lvl,t:d.getTime(),kcal:kc})}
+    else{const d=new Date(wdate||day);const [H,M]=$('wtm').value.split(':').map(Number);d.setHours(H||0,M||0,0,0);addWorkout({type,min,lvl,t:d.getTime(),kcal:kc,d:dkey(d),x:wextra})}
     closeSheet()};
   if(!isNew)$('wdel').onclick=()=>{workouts=workouts.filter(x=>x!==w);save('cal.workouts',workouts);render();closeSheet()};
 }
@@ -505,7 +570,7 @@ $('mic').onclick=()=>{
 
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 buildIndex(); render();
-window.__t={parse,buildIndex}; // voor testen
+window.__t={parse,buildIndex,parseShot}; // voor testen
 </script>
 </body>
 </html>
