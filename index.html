@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Calorieën">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#111113">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Calorieënteller</title>
+<style>
+:root{--bg:#f2f2f7;--card:#fff;--tx:#111113;--mu:#8a8a8f;--ln:#e5e5ea;--ac:#34c759;--ac2:#0a7d33;--g:#34c759;--m:#ff9f0a;--s:#ff453a;--in:#e9e9ee}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--mu:#98989f;--ln:#2c2c2e;--ac:#30d158;--ac2:#30d158;--g:#30d158;--m:#ff9f0a;--s:#ff453a;--in:#2c2c2e}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 120px)}
+.nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.nav button{background:none;border:0;color:var(--ac2);font-size:26px;width:44px;height:44px;border-radius:22px}
+.nav button:disabled{opacity:.25}
+.nav div{text-align:center;font-weight:600;font-size:17px;text-transform:capitalize}
+.nav small{display:block;color:var(--mu);font-weight:400;font-size:13px;text-transform:none}
+.hero{text-align:center;padding:14px 0 18px}
+.hero .n{font-size:72px;font-weight:700;letter-spacing:-2px;line-height:1;font-variant-numeric:tabular-nums}
+.hero .u{color:var(--mu);font-size:15px;margin-top:6px}
+.card{background:var(--card);border-radius:18px;padding:6px 16px;margin-bottom:14px}
+.card.pad{padding:16px}
+h2{font-size:13px;font-weight:600;color:var(--mu);text-transform:uppercase;letter-spacing:.6px;margin:20px 6px 8px}
+.row{display:flex;align-items:center;gap:12px;padding:13px 0;border-top:1px solid var(--ln)}
+.row:first-child{border-top:0}
+.dot{width:10px;height:10px;border-radius:5px;flex:none}
+.dot.g{background:var(--g)}.dot.m{background:var(--m)}.dot.s{background:var(--s)}
+.row .t{flex:1;min-width:0}
+.row .t b{font-weight:600;display:block;text-transform:capitalize;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .t span{color:var(--mu);font-size:13px}
+.row .k{font-variant-numeric:tabular-nums;font-weight:600}
+.row .k small{color:var(--mu);font-weight:400}
+.empty{text-align:center;color:var(--mu);padding:34px 10px}
+.empty b{display:block;font-size:17px;color:var(--tx);margin-bottom:6px}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--in);gap:2px}
+.bar i{display:block;height:100%}
+.leg{display:flex;justify-content:space-between;margin-top:10px;font-size:13px;color:var(--mu)}
+.leg b{color:var(--tx);font-weight:600}
+.leg span:before{content:"";display:inline-block;width:8px;height:8px;border-radius:4px;margin-right:6px;background:var(--c)}
+.tips{margin-top:12px}
+.tip{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--ln);font-size:15px}
+.tip:first-child{border-top:0}
+.tip em{font-style:normal;flex:none;width:22px;text-align:center}
+.note{color:var(--mu);font-size:12px;text-align:center;margin:10px 20px}
+.dock{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.dock .in{max-width:560px;margin:0 auto;display:flex;gap:10px;align-items:center}
+.dock input{flex:1;height:52px;border:0;border-radius:26px;background:var(--in);color:var(--tx);padding:0 20px;font-size:17px;outline:none;min-width:0}
+.mic{width:60px;height:60px;border-radius:30px;border:0;background:var(--ac);color:#000;flex:none;display:grid;place-items:center;box-shadow:0 4px 16px rgba(52,199,89,.35);transition:transform .15s}
+.mic svg{width:28px;height:28px}
+.mic.on{background:var(--s);color:#fff;animation:p 1.1s infinite}
+@keyframes p{50%{transform:scale(1.1)}}
+.send{display:none;width:52px;height:52px;border-radius:26px;border:0;background:var(--ac);color:#000;font-size:22px;font-weight:700;flex:none}
+.dock.typing .send{display:block}.dock.typing .mic{display:none}
+.live{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 86px);text-align:center;pointer-events:none;padding:0 20px}
+.live span{display:inline-block;background:var(--card);padding:8px 16px;border-radius:18px;box-shadow:0 4px 20px rgba(0,0,0,.2);max-width:100%}
+.toast{position:fixed;left:16px;right:16px;max-width:528px;margin:0 auto;bottom:calc(env(safe-area-inset-bottom) + 90px);background:var(--card);border-radius:16px;padding:12px 16px;box-shadow:0 8px 30px rgba(0,0,0,.3);display:flex;gap:12px;align-items:center;transform:translateY(30px);opacity:0;pointer-events:none;transition:.25s}
+.toast.show{transform:none;opacity:1;pointer-events:auto}
+.toast div{flex:1;font-size:15px}.toast button{background:none;border:0;color:var(--ac2);font-weight:600;font-size:16px;padding:6px}
+.sheetbg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;z-index:9}
+.sheetbg.show{display:flex}
+.sheet{background:var(--card);width:100%;max-width:560px;margin:0 auto;border-radius:24px 24px 0 0;padding:22px 20px calc(env(safe-area-inset-bottom) + 20px)}
+.sheet h3{margin:0 0 4px;font-size:19px;text-transform:capitalize}.sheet p{color:var(--mu);margin:0 0 14px;font-size:14px}
+.sheet input[type=number]{width:100%;height:52px;border:0;border-radius:14px;background:var(--in);color:var(--tx);font-size:22px;padding:0 16px;margin-bottom:12px;outline:none}
+.seg{display:flex;gap:8px;margin-bottom:14px}
+.seg button{flex:1;height:42px;border-radius:12px;border:2px solid transparent;background:var(--in);color:var(--tx);font-size:14px}
+.seg button.sel{border-color:var(--ac)}
+.btn{width:100%;height:52px;border-radius:14px;border:0;background:var(--ac);color:#000;font-size:17px;font-weight:600;margin-top:2px}
+.btn.del{background:none;color:var(--s);font-weight:500;margin-top:6px}
+</style>
+</head>
+<body>
+<main>
+  <div class="nav">
+    <button id="prev" aria-label="Vorige dag">‹</button>
+    <div><span id="dayname">Vandaag</span><small id="daydate"></small></div>
+    <button id="next" aria-label="Volgende dag">›</button>
+  </div>
+  <div class="hero"><div class="n" id="total">0</div><div class="u">calorieën</div></div>
+  <div id="list"></div>
+  <div id="analysis"></div>
+  <p class="note">Richtwaarden op basis van gemiddelde porties. Pas een regel aan door erop te tikken.</p>
+</main>
+
+<div class="live" id="live" hidden><span id="livetxt"></span></div>
+<div class="toast" id="toast"><div id="toasttxt"></div><button id="undo">Ongedaan</button></div>
+
+<div class="dock" id="dock"><div class="in">
+  <input id="txt" placeholder="Wat heb je gegeten of gedronken?" enterkeyhint="send" autocomplete="off" autocapitalize="off">
+  <button class="send" id="send" aria-label="Toevoegen">↑</button>
+  <button class="mic" id="mic" aria-label="Spreek in"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4zm6-4a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.93V22h2v-3.07A8 8 0 0 0 20 11z"/></svg></button>
+</div></div>
+
+<div class="sheetbg" id="sheetbg"><div class="sheet" id="sheet"></div></div>
+
+<script src="foods.js"></script>
+<script>
+// ---------- helpers ----------
+const $=id=>document.getElementById(id);
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dkey=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const load=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch(e){return f}};
+const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+
+// ---------- data ----------
+let entries=load('cal.entries',[]);
+let custom=load('cal.custom',[]);   // {alias,kcal,sc}
+let day=new Date();
+const SC={g:'Goede keuze',m:'Met mate',s:'Minder goed'};
+
+// ---------- food matching ----------
+let aliasList=[];
+function buildIndex(){
+  aliasList=[];
+  custom.forEach(c=>aliasList.push([norm(c.alias),['',c.kcal,100,'portie',c.sc,'eigen']]));
+  FOODS.forEach(f=>f[0].split('|').forEach(a=>aliasList.push([norm(a),f])));
+  aliasList.sort((a,b)=>b[0].length-a[0].length);
+  aliasList.forEach(x=>x[2]=new RegExp('(^| )'+x[0].replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(s|en|men|n|je|jes|tjes|etjes)?( |$)'));
+}
+function findFood(seg){
+  for(const [a,f,re] of aliasList){ if(re.test(seg)) return {alias:a,food:f}; }
+  return null;
+}
+
+// ---------- parsing ----------
+const NUM={een:1,eentje:1,twee:2,drie:3,vier:4,vijf:5,zes:6,zeven:7,acht:8,negen:9,tien:10,elf:11,twaalf:12};
+function parseSeg(seg,prev){
+  const addon=prev&&prev.addon;
+  let hit=findFood(seg); if(!hit) return {unknown:seg};
+  const f=hit.food; let [,k100,portion,unit,sc,cat,addG]=f;
+  let qty=null,grams=null,liquid=false,explicit=false;
+  // explicit weight/volume
+  let m=seg.match(/(\d+(?:[.,]\d+)?)\s*(kg|kilo|gram|gr|g|ml|cl|dl|liter|l)\b/);
+  if(m){let v=parseFloat(m[1].replace(',','.')),u=m[2];
+    if(u==='kg'||u==='kilo'){grams=v*1000}else if(u==='cl'){grams=v*10;liquid=true}else if(u==='dl'){grams=v*100;liquid=true}else if(u==='liter'||u==='l'){grams=v*1000;liquid=true}else{grams=v;liquid=(u==='ml')}
+    explicit=true;}
+  else if(/anderhalve? (liter|l)\b/.test(seg)){grams=1500;liquid=true;explicit=true}
+  else if(/halve? (liter|l)\b/.test(seg)){grams=500;liquid=true;explicit=true}
+  if(!explicit){
+    if(/anderhalf|anderhalve/.test(seg)) qty=1.5;
+    else if(/\b(half|halve)\b/.test(seg)) qty=.5;
+    else { const mm=seg.match(/\b(\d+(?:[.,]\d+)?|een|eentje|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|elf|twaalf)\b/);
+      if(mm) qty=isNaN(mm[1].replace(',','.'))?NUM[mm[1]]:parseFloat(mm[1].replace(',','.')); }
+    if(/\bpaar\b/.test(seg)) qty=2;
+    let size=1; if(/\b(grote?|extra grote?|dubbele?)\b/.test(seg)) size=1.5; else if(/\b(kleine?|klein|mini)\b/.test(seg)) size=.7;
+    let per=addon&&addG?addG:portion;
+    if(/\b(blikje|blik|blikjes)\b/.test(seg)&&['glas','kop','flesje','blikje'].includes(unit)) per=330;
+    else if(/\b(fles|flessen)\b/.test(seg)&&['glas','kop','flesje','blikje'].includes(unit)) per=500;
+    if(qty==null){ qty=(addon&&prev.count)?prev.count:1; }
+    grams=qty*per*size;
+    liquid=['glas','kop','flesje','blikje','kom'].includes(unit)&&cat!=='maaltijd'||['water','koffie','frisdrank','sap','alcohol','light','sport'].includes(cat);
+  }
+  const kcal=Math.round(k100*grams/100);
+  let amt; if(explicit) amt=Math.round(grams)+(liquid?' ml':' g'); else amt=(qty%1?qty.toString().replace('.',','):qty)+' × '+unit;
+  return {name:hit.alias,kcal,sc,cat,amt,count:explicit?null:qty,known:true};
+}
+function parse(text){
+  const t=norm(text);
+  const segs=t.split(/\s*(?:,|;|\+| en ook | en | daarna | plus | daarnaast )\s*/).filter(Boolean);
+  const items=[],unknown=[];
+  segs.forEach(s=>{
+    const parts=s.split(/ (?:met|op|bij|erbij|erop) /).filter(Boolean);
+    let prev=null;
+    parts.forEach((p,i)=>{
+      const r=parseSeg(p,i?{addon:true,count:prev&&prev.count}:null);
+      if(r.unknown){ if(!i||p.length>2) unknown.push(r.unknown); }
+      else{ items.push(r); if(!i) prev=r; }
+    });
+  });
+  return {items,unknown};
+}
+
+// ---------- adding ----------
+let lastAdded=[];
+function stamp(){ const d=new Date(day); const n=new Date(); if(dkey(d)===dkey(n)) return n.getTime(); d.setHours(12,0,0,0); return d.getTime(); }
+function addItems(items){
+  const t=stamp(), ids=[];
+  items.forEach((it,i)=>{const e={id:Date.now()+i+Math.random(),d:dkey(day),t:t+i,name:it.name,amt:it.amt,kcal:it.kcal,sc:it.sc,cat:it.cat};entries.push(e);ids.push(e.id)});
+  save('cal.entries',entries); lastAdded=ids; render();
+  const k=items.reduce((a,b)=>a+b.kcal,0);
+  toast(items.map(i=>i.name).join(', ')+' · '+k+' kcal');
+}
+let pending=null;
+function submit(text){
+  text=text.trim(); if(!text) return;
+  const r=parse(text);
+  if(r.items.length) addItems(r.items);
+  if(r.unknown.length){ pending={unknown:r.unknown,text}; askUnknown(); }
+  else if(!r.items.length) toast('Niet begrepen. Probeer bijv. “twee boterhammen met kaas”.');
+}
+function askUnknown(){
+  const name=pending.unknown[0]; let sc='m';
+  openSheet(`<h3>${esc(name)}</h3><p>Dit ken ik nog niet. Hoeveel calorieën zit er in één portie? Ik onthoud het.</p>
+  <input type="number" id="uk" inputmode="numeric" placeholder="kcal per portie">
+  <div class="seg" id="seg"><button data-s="g">Goed</button><button data-s="m" class="sel">Met mate</button><button data-s="s">Minder goed</button></div>
+  <button class="btn" id="ukok">Toevoegen</button><button class="btn del" id="ukno">Overslaan</button>`);
+  $('seg').onclick=e=>{const b=e.target.closest('button');if(!b)return;sc=b.dataset.s;[...$('seg').children].forEach(x=>x.classList.toggle('sel',x===b))};
+  $('ukok').onclick=()=>{const k=parseInt($('uk').value);if(!k)return;
+    custom.push({alias:name,kcal:k,sc});save('cal.custom',custom);buildIndex();
+    addItems([{name,kcal:k,sc,cat:'eigen',amt:'1 × portie'}]);nextUnknown()};
+  $('ukno').onclick=nextUnknown;
+}
+function nextUnknown(){ pending.unknown.shift(); closeSheet(); if(pending.unknown.length) setTimeout(askUnknown,250); else pending=null; }
+
+// ---------- edit ----------
+function edit(id){
+  const e=entries.find(x=>x.id===id); if(!e) return;
+  openSheet(`<h3>${esc(e.name)}</h3><p>${esc(e.amt)}</p>
+  <input type="number" id="ek" inputmode="numeric" value="${e.kcal}">
+  <button class="btn" id="eok">Opslaan</button><button class="btn del" id="edel">Verwijderen</button>`);
+  $('eok').onclick=()=>{const k=parseInt($('ek').value);if(k>=0){e.kcal=k;save('cal.entries',entries);render()}closeSheet()};
+  $('edel').onclick=()=>{entries=entries.filter(x=>x!==e);save('cal.entries',entries);render();closeSheet()};
+}
+function openSheet(h){$('sheet').innerHTML=h;$('sheetbg').classList.add('show')}
+function closeSheet(){$('sheetbg').classList.remove('show')}
+$('sheetbg').onclick=e=>{if(e.target===$('sheetbg')){closeSheet();if(pending){pending=null}}};
+
+// ---------- toast ----------
+let tt;
+function toast(msg){ $('toasttxt').textContent=msg; $('toast').classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>$('toast').classList.remove('show'),4500); }
+$('undo').onclick=()=>{entries=entries.filter(e=>!lastAdded.includes(e.id));lastAdded=[];save('cal.entries',entries);render();$('toast').classList.remove('show')};
+
+// ---------- render ----------
+function render(){
+  const k=dkey(day), today=dkey(new Date()), list=entries.filter(e=>e.d===k).sort((a,b)=>a.t-b.t);
+  const total=list.reduce((a,e)=>a+e.kcal,0);
+  const diff=Math.round((new Date(today)-new Date(k))/864e5);
+  $('dayname').textContent=diff===0?'Vandaag':diff===1?'Gisteren':day.toLocaleDateString('nl-NL',{weekday:'long'});
+  $('daydate').textContent=day.toLocaleDateString('nl-NL',{day:'numeric',month:'long'});
+  $('next').disabled=diff<=0;
+  $('total').textContent=total.toLocaleString('nl-NL');
+  if(!list.length){ $('list').innerHTML='<div class="card"><div class="empty"><b>Nog niets genoteerd</b>Tik op de microfoon en zeg bijvoorbeeld<br>“een bruine boterham met kaas en een glas melk”.</div></div>'; $('analysis').innerHTML=''; return; }
+  const groups=[['Ochtend',0,11],['Middag',11,17],['Avond',17,24]];
+  let h='';
+  groups.forEach(([n,a,b])=>{
+    const g=list.filter(e=>{const H=new Date(e.t).getHours();return H>=a&&H<b});
+    if(!g.length) return;
+    h+=`<h2>${n} · ${g.reduce((s,e)=>s+e.kcal,0)} kcal</h2><div class="card">`+g.map(e=>`<div class="row" data-id="${e.id}"><span class="dot ${e.sc}"></span><div class="t"><b>${esc(e.name)}</b><span>${esc(e.amt)}</span></div><div class="k">${e.kcal} <small>kcal</small></div></div>`).join('')+'</div>';
+  });
+  $('list').innerHTML=h;
+  $('analysis').innerHTML=analyse(list,total);
+}
+$('list').onclick=e=>{const r=e.target.closest('.row');if(r)edit(+r.dataset.id)};
+
+function analyse(list,total){
+  const sum=f=>list.filter(f).reduce((a,e)=>a+e.kcal,0), cnt=f=>list.filter(f).length;
+  const kg=sum(e=>e.sc==='g'),km=sum(e=>e.sc==='m'),ks=sum(e=>e.sc==='s');
+  const t=Math.max(total,1), pg=kg/t*100, pm=km/t*100, ps=ks/t*100;
+  const veg=cnt(e=>e.cat==='groente'), fruit=cnt(e=>e.cat==='fruit');
+  const sweetDrink=sum(e=>e.cat==='frisdrank'||e.cat==='sap');
+  const alc=cnt(e=>e.cat==='alcohol'), alcK=sum(e=>e.cat==='alcohol');
+  const water=cnt(e=>e.cat==='water'), koffie=cnt(e=>e.cat==='koffie');
+  const eiwit=cnt(e=>['eiwit','vis','peulvrucht'].includes(e.cat));
+  const junk=sum(e=>['fastfood','snack','zoet'].includes(e.cat));
+  const tips=[];
+  if(ps>=40) tips.push(['⚠️',`${Math.round(ps)}% van je calorieën komt uit minder goede keuzes.`]);
+  else if(pg>=50) tips.push(['✅',`Mooi: ${Math.round(pg)}% van je calorieën komt uit goede keuzes.`]);
+  veg?tips.push(['✅','Groente gehad. Top.']):tips.push(['💡','Nog geen groente vandaag.']);
+  fruit?tips.push(['✅','Fruit gehad.']):tips.push(['💡','Nog geen fruit vandaag.']);
+  if(sweetDrink>=100) tips.push(['⚠️',`${sweetDrink} kcal uit suikerhoudende drank, ongeveer ${Math.round(sweetDrink/16)} suikerklontjes. Water of een light variant scheelt veel.`]);
+  if(alc) tips.push(['⚠️',`${alc} ${alc===1?'alcoholische drank':'alcoholische drankjes'} (${alcK} kcal). Alcohol geeft calorieën zonder voedingswaarde.`]);
+  if(junk>0&&junk/t>.35) tips.push(['⚠️',`Veel snacks, zoet of fastfood: ${Math.round(junk/t*100)}% van je dag.`]);
+  if(eiwit) tips.push(['✅','Eiwitbron gehad (ei, vis, vlees, zuivel of peulvruchten).']);
+  else tips.push(['💡','Nog geen duidelijke eiwitbron.']);
+  if(water>=4) tips.push(['💧',`${water} glazen water of thee. Goed bezig.`]);
+  else tips.push(['💧',`${water} ${water===1?'glas':'glazen'} water of thee tot nu toe.`+(koffie?` Plus ${koffie}× koffie.`:'')]);
+  return `<h2>Analyse van deze dag</h2><div class="card pad">
+    <div class="bar"><i style="width:${pg}%;background:var(--g)"></i><i style="width:${pm}%;background:var(--m)"></i><i style="width:${ps}%;background:var(--s)"></i></div>
+    <div class="leg"><span style="--c:var(--g)">Goed <b>${Math.round(pg)}%</b></span><span style="--c:var(--m)">Met mate <b>${Math.round(pm)}%</b></span><span style="--c:var(--s)">Minder goed <b>${Math.round(ps)}%</b></span></div>
+    <div class="tips">${tips.map(([i,x])=>`<div class="tip"><em>${i}</em><div>${x}</div></div>`).join('')}</div></div>`;
+}
+
+// ---------- nav ----------
+$('prev').onclick=()=>{day.setDate(day.getDate()-1);render()};
+$('next').onclick=()=>{day.setDate(day.getDate()+1);render()};
+
+// ---------- input ----------
+const txt=$('txt');
+txt.oninput=()=>$('dock').classList.toggle('typing',txt.value.trim().length>0);
+const go=()=>{const v=txt.value;txt.value='';$('dock').classList.remove('typing');submit(v)};
+$('send').onclick=go;
+txt.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go();txt.blur()}};
+
+// ---------- voice ----------
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,listening=false;
+$('mic').onclick=()=>{
+  if(!SR){ toast('Spraak werkt hier niet. Tik in het tekstveld en gebruik de microfoon op je toetsenbord.'); txt.focus(); return; }
+  if(listening){ rec&&rec.stop(); return; }
+  rec=new SR(); rec.lang='nl-NL'; rec.interimResults=true; rec.continuous=false;
+  let finalText='';
+  rec.onstart=()=>{listening=true;$('mic').classList.add('on');$('live').hidden=false;$('livetxt').textContent='Ik luister…'};
+  rec.onresult=e=>{let s='';for(let i=0;i<e.results.length;i++){s+=e.results[i][0].transcript}finalText=s;$('livetxt').textContent=s||'Ik luister…'};
+  rec.onerror=e=>{ if(e.error==='not-allowed'||e.error==='service-not-allowed') toast('Geen toegang tot de microfoon. Zet dit aan bij Instellingen > Safari of voor deze app.'); };
+  rec.onend=()=>{listening=false;$('mic').classList.remove('on');$('live').hidden=true; if(finalText.trim()) submit(finalText)};
+  try{rec.start()}catch(e){}
+};
+
+if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
+buildIndex(); render();
+window.__t={parse,buildIndex}; // voor testen
+</script>
+</body>
+</html>
