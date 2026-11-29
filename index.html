@@ -16,7 +16,7 @@
 @media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--mu:#98989f;--ln:#2c2c2e;--ac:#30d158;--ac2:#30d158;--g:#30d158;--m:#ff9f0a;--s:#ff453a;--in:#2c2c2e}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-main{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 120px)}
+main{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 170px)}
 .nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 .nav button{background:none;border:0;color:var(--ac2);font-size:26px;width:44px;height:44px;border-radius:22px}
 .nav button:disabled{opacity:.25}
@@ -60,6 +60,8 @@ h2{font-size:13px;font-weight:600;color:var(--mu);text-transform:uppercase;lette
 .dock.typing .send{display:block}.dock.typing .mic{display:none}
 .live{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 86px);text-align:center;pointer-events:none;padding:0 20px}
 .live span{display:inline-block;background:var(--card);padding:8px 16px;border-radius:18px;box-shadow:0 4px 20px rgba(0,0,0,.2);max-width:100%}
+.chips{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 84px);display:flex;gap:8px;overflow-x:auto;padding:0 14px 6px;-webkit-overflow-scrolling:touch;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}.chips button{flex:none;border:0;border-radius:18px;background:var(--card);color:var(--tx);padding:8px 14px;font-size:14px;box-shadow:0 2px 10px rgba(0,0,0,.15);white-space:nowrap}.chips button small{color:var(--mu)}.chips button:before{content:'+ ';color:var(--ac2);font-weight:700}
+.step{display:flex;align-items:center;justify-content:space-between;background:var(--in);border-radius:14px;padding:6px;margin-bottom:12px}.step button{width:44px;height:44px;border-radius:12px;border:0;background:var(--card);color:var(--tx);font-size:24px}.step b{font-size:17px}
 .toast{position:fixed;left:16px;right:16px;max-width:528px;margin:0 auto;bottom:calc(env(safe-area-inset-bottom) + 90px);background:var(--card);border-radius:16px;padding:12px 16px;box-shadow:0 8px 30px rgba(0,0,0,.3);display:flex;gap:12px;align-items:center;transform:translateY(30px);opacity:0;pointer-events:none;transition:.25s}
 .toast.show{transform:none;opacity:1;pointer-events:auto}
 .toast div{flex:1;font-size:15px}.toast button{background:none;border:0;color:var(--ac2);font-weight:600;font-size:16px;padding:6px}
@@ -88,6 +90,7 @@ h2{font-size:13px;font-weight:600;color:var(--mu);text-transform:uppercase;lette
   <p class="note">Richtwaarden op basis van gemiddelde porties. Pas een regel aan door erop te tikken.</p>
 </main>
 
+<div class="chips" id="chips"></div>
 <div class="live" id="live" hidden><span id="livetxt"></span></div>
 <div class="toast" id="toast"><div id="toasttxt"></div><button id="undo">Ongedaan</button></div>
 
@@ -159,10 +162,10 @@ function parseSeg(seg,prev){
   }
   const kcal=Math.round(k100*grams/100);
   let amt; if(explicit) amt=Math.round(grams)+(liquid?' ml':' g'); else amt=(qty%1?qty.toString().replace('.',','):qty)+' × '+unit;
-  return {name:hit.alias,kcal,sc,cat,amt,count:explicit?null:qty,known:true};
+  return {name:hit.alias,kcal,sc,cat,amt,count:explicit?null:qty,unit:explicit?null:unit,known:true};
 }
 function parse(text){
-  const t=norm(text);
+  const t=norm(text).replace(/(\d)\s*x\b/g,'$1 ').replace(/\bx\s*(\d)/g,'$1');
   const segs=t.split(/\s*(?:,|;|\+| en ook | en | daarna | plus | daarnaast )\s*/).filter(Boolean);
   const items=[],unknown=[];
   segs.forEach(s=>{
@@ -182,7 +185,7 @@ let lastAdded=[];
 function stamp(){ const d=new Date(day); const n=new Date(); if(dkey(d)===dkey(n)) return n.getTime(); d.setHours(12,0,0,0); return d.getTime(); }
 function addItems(items){
   const t=stamp(), ids=[];
-  items.forEach((it,i)=>{const e={id:Date.now()+i+Math.random(),d:dkey(day),t:t+i,name:it.name,amt:it.amt,kcal:it.kcal,sc:it.sc,cat:it.cat};entries.push(e);ids.push(e.id)});
+  items.forEach((it,i)=>{const e={id:Date.now()+i+Math.random(),d:dkey(day),t:t+i,name:it.name,amt:it.amt,kcal:it.kcal,sc:it.sc,cat:it.cat,count:it.count??null,unit:it.unit??null};entries.push(e);ids.push(e.id)});
   save('cal.entries',entries); lastAdded=ids; render();
   const k=items.reduce((a,b)=>a+b.kcal,0);
   toast(items.map(i=>i.name).join(', ')+' · '+k+' kcal');
@@ -212,10 +215,17 @@ function nextUnknown(){ pending.unknown.shift(); closeSheet(); if(pending.unknow
 // ---------- edit ----------
 function edit(id){
   const e=entries.find(x=>x.id===id); if(!e) return;
-  openSheet(`<h3>${esc(e.name)}</h3><p>${esc(e.amt)}</p>
+  const per=e.count?e.kcal/e.count:null;
+  openSheet(`<h3>${esc(e.name)}</h3><p id="eamt">${esc(e.amt)}</p>
+  ${per!=null?`<div class="step"><button id="emin">−</button><b id="ecnt">${e.count}×</b><button id="eplus">+</button></div>`:''}
   <input type="number" id="ek" inputmode="numeric" value="${e.kcal}">
   <button class="btn" id="eok">Opslaan</button><button class="btn del" id="edel">Verwijderen</button>`);
-  $('eok').onclick=()=>{const k=parseInt($('ek').value);if(k>=0){e.kcal=k;save('cal.entries',entries);render()}closeSheet()};
+  if(per!=null){
+    const upd=n=>{e.count=n;e.kcal=Math.round(per*n);e.amt=(n%1?String(n).replace('.',','):n)+' × '+e.unit;$('ecnt').textContent=e.count+'×';$('eamt').textContent=e.amt;$('ek').value=e.kcal};
+    $('eplus').onclick=()=>upd(e.count+1);
+    $('emin').onclick=()=>{if(e.count>1)upd(e.count-1);else if(e.count>.5)upd(.5)};
+  }
+  $('eok').onclick=()=>{const k=parseInt($('ek').value);if(k>=0){e.kcal=k}save('cal.entries',entries);render();closeSheet()};
   $('edel').onclick=()=>{entries=entries.filter(x=>x!==e);save('cal.entries',entries);render();closeSheet()};
 }
 function openSheet(h){$('sheet').innerHTML=h;$('sheetbg').classList.add('show')}
@@ -229,6 +239,7 @@ $('undo').onclick=()=>{entries=entries.filter(e=>!lastAdded.includes(e.id));last
 
 // ---------- render ----------
 function render(){
+  chips();
   const k=dkey(day), today=dkey(new Date()), list=entries.filter(e=>e.d===k).sort((a,b)=>a.t-b.t);
   const total=list.reduce((a,e)=>a+e.kcal,0);
   const diff=Math.round((new Date(today)-new Date(k))/864e5);
@@ -277,6 +288,15 @@ function analyse(list,total){
     <div class="tips">${tips.map(([i,x])=>`<div class="tip"><em>${i}</em><div>${x}</div></div>`).join('')}</div></div>`;
 }
 
+// ---------- veelgebruikt ----------
+function chips(){
+  const m={};
+  entries.forEach(e=>{const k=e.name+'|'+e.amt;(m[k]=m[k]||{n:0,e:null}).n++;m[k].e=e});
+  const top=Object.values(m).sort((a,b)=>b.n-a.n||b.e.t-a.e.t).slice(0,8);
+  $('chips').innerHTML=top.map((x,i)=>`<button data-i="${i}">${esc(x.e.name)} <small>${esc(x.e.amt)}</small></button>`).join('');
+  $('chips').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;const e=top[+b.dataset.i].e;
+    addItems([{name:e.name,amt:e.amt,kcal:e.kcal,sc:e.sc,cat:e.cat,count:e.count,unit:e.unit}])};
+}
 // ---------- nav ----------
 $('prev').onclick=()=>{day.setDate(day.getDate()-1);render()};
 $('next').onclick=()=>{day.setDate(day.getDate()+1);render()};
