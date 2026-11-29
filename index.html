@@ -74,6 +74,15 @@ h2{font-size:13px;font-weight:600;color:var(--mu);text-transform:uppercase;lette
 .bal{display:grid;grid-template-columns:1fr auto;row-gap:8px;font-size:15px}.bal span{color:var(--mu)}.bal b{text-align:right;font-variant-numeric:tabular-nums}
 .bal .tot{border-top:1px solid var(--ln);padding-top:10px;font-size:17px}.bal .tot span{color:var(--tx);font-weight:600}
 .linkbtn{background:none;border:0;color:var(--ac2);font-size:15px;padding:8px 6px}
+.scan{position:fixed;inset:0;background:#000;z-index:20;display:none;flex-direction:column}.scan.show{display:flex}
+.scan video{flex:1;width:100%;object-fit:cover;min-height:0}
+.scan .frame{position:absolute;left:12%;right:12%;top:30%;height:22%;border:3px solid var(--ac);border-radius:14px;pointer-events:none;box-shadow:0 0 0 100vmax rgba(0,0,0,.45)}
+.scan .bar2{padding:14px 16px calc(env(safe-area-inset-bottom) + 16px);background:#000;color:#fff;display:flex;flex-direction:column;gap:10px}
+.scan .bar2 p{margin:0;text-align:center;color:#aaa;font-size:14px}
+.scan .r{display:flex;gap:8px}.scan .r input{flex:1;height:44px;border-radius:12px;border:0;background:#2c2c2e;color:#fff;padding:0 14px;font-size:16px;min-width:0}
+.scan .r button{height:44px;padding:0 16px;border:0;border-radius:12px;background:#2c2c2e;color:#fff;font-size:15px}.scan .r button.pri{background:var(--ac);color:#000;font-weight:600}
+.scanbtn{width:52px;height:52px;border-radius:26px;border:0;background:var(--in);color:var(--tx);flex:none;display:grid;place-items:center}.scanbtn svg{width:26px;height:26px}
+.dock.typing .scanbtn{display:none}
 .toast{position:fixed;left:16px;right:16px;max-width:528px;margin:0 auto;bottom:calc(env(safe-area-inset-bottom) + 90px);background:var(--card);border-radius:16px;padding:12px 16px;box-shadow:0 8px 30px rgba(0,0,0,.3);display:flex;gap:12px;align-items:center;transform:translateY(30px);opacity:0;pointer-events:none;transition:.25s}
 .toast.show{transform:none;opacity:1;pointer-events:auto}
 .toast div{flex:1;font-size:15px}.toast button{background:none;border:0;color:var(--ac2);font-weight:600;font-size:16px;padding:6px}
@@ -110,11 +119,16 @@ h2{font-size:13px;font-weight:600;color:var(--mu);text-transform:uppercase;lette
 <div class="toast" id="toast"><div id="toasttxt"></div><button id="undo">Ongedaan</button></div>
 
 <div class="dock" id="dock"><div class="in">
+  <button class="scanbtn" id="scanbtn" aria-label="Scan streepjescode"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5h2v14H3zm4 0h1v14H7zm3 0h3v14h-3zm5 0h1v14h-1zm3 0h3v14h-3z"/></svg></button>
   <input id="txt" placeholder="Wat heb je gegeten of gedronken?" enterkeyhint="send" autocomplete="off" autocapitalize="off">
   <button class="send" id="send" aria-label="Toevoegen">↑</button>
   <button class="mic" id="mic" aria-label="Spreek in"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4zm6-4a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.93V22h2v-3.07A8 8 0 0 0 20 11z"/></svg></button>
 </div></div>
 
+<div class="scan" id="scan"><video id="scanvideo" playsinline muted></video><div class="frame"></div>
+  <div class="bar2"><p id="scanmsg">Houd de streepjescode in het kader</p>
+  <div class="r"><input id="scancode" inputmode="numeric" placeholder="of typ de cijfers"><button class="pri" id="scango">Zoek</button></div>
+  <div class="r"><button id="scanpic" style="flex:1">Foto kiezen</button><input type="file" id="scanfile" accept="image/*" hidden><button id="scanx" style="flex:1">Sluiten</button></div></div></div>
 <div class="sheetbg" id="sheetbg"><div class="sheet" id="sheet"></div></div>
 
 <script src="foods.js"></script>
@@ -346,6 +360,62 @@ function analyse(list,total){
     <div class="tips">${tips.map(([i,x])=>`<div class="tip"><em>${i}</em><div>${x}</div></div>`).join('')}</div></div>`;
 }
 
+// ---------- streepjescode ----------
+let codes=load('cal.codes',{}), zxReader=null;
+async function zx(){ if(!window.ZXing) await loadScript('lib/zxing.min.js'); return window.ZXing; }
+function scanStop(){ try{ zxReader&&zxReader.reset() }catch(e){} $('scan').classList.remove('show'); }
+async function scanStart(){
+  $('scan').classList.add('show'); $('scanmsg').textContent='Camera starten…';
+  try{
+    const Z=await zx(); const h=new Map(); h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.EAN_8,Z.BarcodeFormat.UPC_A,Z.BarcodeFormat.UPC_E]);
+    zxReader=new Z.BrowserMultiFormatReader(h);
+    await zxReader.decodeFromConstraints({video:{facingMode:{ideal:'environment'}}},'scanvideo',(res)=>{ if(res){ const c=res.getText(); scanStop(); lookup(c); } });
+    $('scanmsg').textContent='Houd de streepjescode in het kader';
+  }catch(e){ console.error(e); $('scanmsg').textContent='Geen toegang tot de camera. Kies een foto of typ de cijfers.'; }
+}
+$('scanbtn').onclick=scanStart; $('scanx').onclick=scanStop;
+$('scango').onclick=()=>{const c=$('scancode').value.replace(/\D/g,'');if(c.length>=8){scanStop();lookup(c)}};
+$('scanpic').onclick=()=>$('scanfile').click();
+$('scanfile').onchange=async()=>{
+  const f=$('scanfile').files[0]; if(!f) return; $('scanmsg').textContent='Foto lezen…';
+  try{ const Z=await zx(); const r=new Z.BrowserMultiFormatReader(); const url=URL.createObjectURL(f); const res=await r.decodeFromImageUrl(url); scanStop(); lookup(res.getText()); }
+  catch(e){ $('scanmsg').textContent='Geen streepjescode gevonden op de foto. Probeer scherper of typ de cijfers.'; }
+  $('scanfile').value='';
+};
+async function lookup(code){
+  let p=codes[code];
+  if(!p){
+    toast('Product opzoeken…');
+    try{
+      const r=await fetch('https://world.openfoodfacts.org/api/v2/product/'+code+'.json?fields=product_name,brands,nutriments,serving_quantity,nutriscore_grade');
+      const j=await r.json();
+      if(j.status===1&&j.product){const q=j.product,n=q.nutriments||{};
+        const k=n['energy-kcal_100g']??(n['energy_100g']?n['energy_100g']/4.184:null);
+        const g=q.nutriscore_grade; 
+        p={name:[(q.brands||'').split(',')[0],q.product_name].filter(Boolean).join(' ')||'Product '+code,kcal100:k!=null?Math.round(k):null,serving:parseFloat(q.serving_quantity)||null,sc:g?(g<='b'?'g':g==='c'?'m':'s'):'m'};}
+    }catch(e){ console.error(e) }
+  }
+  barcodeSheet(code,p||{name:'',kcal100:null,serving:null,sc:'m',missing:true});
+}
+function barcodeSheet(code,p){
+  let sc=p.sc; const known=p.kcal100!=null;
+  openSheet(`<h3>${esc(p.name||'Onbekend product')}</h3><p>${known?'Per 100 gram of ml: '+p.kcal100+' kcal. Bron: Open Food Facts.':(p.missing?'Dit product staat niet in de database. Vul het zelf in, dan onthoud ik het.':'Calorieën ontbreken. Vul ze zelf in.')}</p>
+  ${p.name?'':'<label>Naam</label><input type="text" id="bn" style="width:100%;height:52px;border:0;border-radius:14px;background:var(--in);color:var(--tx);font-size:18px;padding:0 16px;margin-bottom:12px">'}
+  ${known?'':'<label>Calorieën per 100 gram of ml</label><input type="number" id="bk" inputmode="numeric">'}
+  <label>Hoeveel heb je gehad? (gram of ml)</label><input type="number" id="bg" inputmode="numeric" value="${p.serving||100}">
+  <p id="bres" style="font-size:20px;font-weight:600;color:var(--tx);margin:-2px 0 12px"></p>
+  <div class="seg" id="bsc"><button data-s="g" class="${sc==='g'?'sel':''}">Goed</button><button data-s="m" class="${sc==='m'?'sel':''}">Met mate</button><button data-s="s" class="${sc==='s'?'sel':''}">Minder goed</button></div>
+  <button class="btn" id="bok">Toevoegen</button>`);
+  const k100=()=>known?p.kcal100:(parseFloat($('bk').value)||0);
+  const upd=()=>{$('bres').textContent=Math.round(k100()*(parseFloat($('bg').value)||0)/100)+' kcal'};
+  $('bg').oninput=upd; if(!known)$('bk').oninput=upd; upd();
+  $('bsc').onclick=e=>{const b=e.target.closest('button');if(!b)return;sc=b.dataset.s;[...$('bsc').children].forEach(x=>x.classList.toggle('sel',x===b))};
+  $('bok').onclick=()=>{
+    const name=p.name||($('bn')?$('bn').value.trim():'')||'Product '+code, k=k100(), g=parseFloat($('bg').value)||0; if(!k||!g) return;
+    codes[code]={name,kcal100:k,serving:g,sc}; save('cal.codes',codes);
+    addItems([{name,kcal:Math.round(k*g/100),sc,cat:'eigen',amt:g+' g'}]); closeSheet();
+  };
+}
 // ---------- veelgebruikt ----------
 function chips(){
   const m={};
