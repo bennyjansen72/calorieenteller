@@ -300,7 +300,7 @@ function chips(){
     addItems([{name:e.name,amt:e.amt,kcal:e.kcal,sc:e.sc,cat:e.cat,count:e.count,unit:e.unit}])};
 }
 // ---------- profiel / rustverbruik ----------
-let prof=load('cal.prof',{w:106,h:185,a:null,s:null});
+let prof=load('cal.prof',{w:106,h:185,a:54,s:'m'});
 function bmr(){ if(!prof.a||!prof.s||!prof.w||!prof.h) return null; return Math.round(10*prof.w+6.25*prof.h-5*prof.a+(prof.s==='m'?5:-161)); }
 function renderRest(){
   const b=bmr(),el=$('rest');
