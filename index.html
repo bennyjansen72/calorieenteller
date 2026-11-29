@@ -25,6 +25,8 @@ main{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px)
 .hero{text-align:center;padding:14px 0 18px}
 .hero .n{font-size:72px;font-weight:700;letter-spacing:-2px;line-height:1;font-variant-numeric:tabular-nums}
 .hero .u{color:var(--mu);font-size:15px;margin-top:6px}
+.rest{display:inline-block;margin-top:14px;background:var(--card);border:0;color:var(--tx);border-radius:18px;padding:9px 16px;font-size:14px}.rest b{font-variant-numeric:tabular-nums}.rest span{color:var(--mu)}.rest.todo{color:var(--ac2);font-weight:500}
+.sheet label{display:block;font-size:13px;color:var(--mu);margin:0 0 4px 4px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.sheet .grid input{font-size:19px}
 .card{background:var(--card);border-radius:18px;padding:6px 16px;margin-bottom:14px}
 .card.pad{padding:16px}
 h2{font-size:13px;font-weight:600;color:var(--mu);text-transform:uppercase;letter-spacing:.6px;margin:20px 6px 8px}
@@ -84,7 +86,7 @@ h2{font-size:13px;font-weight:600;color:var(--mu);text-transform:uppercase;lette
     <div><span id="dayname">Vandaag</span><small id="daydate"></small></div>
     <button id="next" aria-label="Volgende dag">›</button>
   </div>
-  <div class="hero"><div class="n" id="total">0</div><div class="u">calorieën</div></div>
+  <div class="hero"><div class="n" id="total">0</div><div class="u">calorieën</div><button class="rest" id="rest"></button></div>
   <div id="list"></div>
   <div id="analysis"></div>
   <p class="note">Richtwaarden op basis van gemiddelde porties. Pas een regel aan door erop te tikken.</p>
@@ -239,7 +241,7 @@ $('undo').onclick=()=>{entries=entries.filter(e=>!lastAdded.includes(e.id));last
 
 // ---------- render ----------
 function render(){
-  chips();
+  chips();renderRest();
   const k=dkey(day), today=dkey(new Date()), list=entries.filter(e=>e.d===k).sort((a,b)=>a.t-b.t);
   const total=list.reduce((a,e)=>a+e.kcal,0);
   const diff=Math.round((new Date(today)-new Date(k))/864e5);
@@ -297,6 +299,25 @@ function chips(){
   $('chips').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;const e=top[+b.dataset.i].e;
     addItems([{name:e.name,amt:e.amt,kcal:e.kcal,sc:e.sc,cat:e.cat,count:e.count,unit:e.unit}])};
 }
+// ---------- profiel / rustverbruik ----------
+let prof=load('cal.prof',{w:106,h:185,a:null,s:null});
+function bmr(){ if(!prof.a||!prof.s||!prof.w||!prof.h) return null; return Math.round(10*prof.w+6.25*prof.h-5*prof.a+(prof.s==='m'?5:-161)); }
+function renderRest(){
+  const b=bmr(),el=$('rest');
+  if(b){el.className='rest';el.innerHTML='Rustverbruik <b>'+b.toLocaleString('nl-NL')+'</b> <span>kcal per dag</span>'}
+  else{el.className='rest todo';el.textContent='Vul leeftijd en geslacht in voor je rustverbruik'}
+}
+$('rest').onclick=()=>{
+  let sx=prof.s;
+  openSheet(`<h3>Jouw gegevens</h3><p>Hiermee reken ik uit hoeveel je per dag verbrandt zonder iets te doen. Alles blijft op je telefoon.</p>
+  <div class="grid"><div><label>Gewicht (kg)</label><input type="number" id="pw" inputmode="decimal" value="${prof.w||''}"></div>
+  <div><label>Lengte (cm)</label><input type="number" id="ph" inputmode="numeric" value="${prof.h||''}"></div></div>
+  <label>Leeftijd (jaar)</label><input type="number" id="pa" inputmode="numeric" value="${prof.a||''}">
+  <label>Geslacht</label><div class="seg" id="psx"><button data-s="m" class="${sx==='m'?'sel':''}">Man</button><button data-s="f" class="${sx==='f'?'sel':''}">Vrouw</button></div>
+  <button class="btn" id="pok">Opslaan</button>`);
+  $('psx').onclick=e=>{const b=e.target.closest('button');if(!b)return;sx=b.dataset.s;[...$('psx').children].forEach(x=>x.classList.toggle('sel',x===b))};
+  $('pok').onclick=()=>{prof={w:parseFloat($('pw').value.replace(',','.'))||null,h:parseFloat($('ph').value)||null,a:parseInt($('pa').value)||null,s:sx};save('cal.prof',prof);renderRest();closeSheet()};
+};
 // ---------- nav ----------
 $('prev').onclick=()=>{day.setDate(day.getDate()-1);render()};
 $('next').onclick=()=>{day.setDate(day.getDate()+1);render()};
