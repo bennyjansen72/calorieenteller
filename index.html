@@ -114,6 +114,7 @@ h2{font-size:13px;font-weight:600;color:var(--mu);text-transform:uppercase;lette
   <div id="balance"></div>
   <div id="sport"></div>
   <div id="analysis"></div>
+  <div class="card pad" style="margin-top:14px"><p class="big">💬 Vraag het aan Claude</p><p class="sub">Je diëtist en kookadviseur. Gratis via je eigen Claude-abonnement.</p><div class="pbtn" style="margin-top:0"><button class="pri" id="askbtn">Vraag stellen</button></div></div>
   <p class="note">Richtwaarden op basis van gemiddelde porties. Pas een regel aan door erop te tikken.</p>
 </main>
 
@@ -377,7 +378,7 @@ async function scanStart(){
     $('scanmsg').textContent='Houd de streepjescode in het kader';
   }catch(e){ console.error(e); $('scanmsg').textContent='Geen toegang tot de camera. Kies een foto of typ de cijfers.'; }
 }
-$('scanbtn').onclick=scanStart; $('photobtn').onclick=mealSheet; $('scanx').onclick=scanStop;
+$('scanbtn').onclick=scanStart; $('photobtn').onclick=mealSheet; $('askbtn').onclick=askSheet; $('scanx').onclick=scanStop;
 $('scango').onclick=()=>{const c=$('scancode').value.replace(/\D/g,'');if(c.length>=8){scanStop();handleScan(c)}};
 $('scanpic').onclick=()=>$('scanfile').click();
 $('scanfile').onchange=async()=>{
@@ -504,6 +505,45 @@ function mealSheet(){
     const x=extractTime($('mtx').value); const r=parse(x.text);
     if(!r.items.length&&!r.unknown.length){toast('Vertel kort wat het is, bijvoorbeeld “lasagne” of “pizza met salami”.');return}
     items=r.items.map(i=>({...i,mult:1})); unknown=r.unknown.map(n=>({name:n,k:''})); draw();
+  };
+}
+// ---------- vraag aan Claude (zonder API: kopieer je gegevens, plak ze in de Claude-app) ----------
+function buildPrompt(q,days){
+  const k=dkey(day), L=[];
+  L.push('Gedraag je als mijn persoonlijke diëtist en voedingsadviseur. Wees eerlijk, praktisch en creatief. Stel waar nuttig concrete gerechten voor met ingrediënten en een schatting van de calorieën, en houd rekening met wat ik lekker vind. Bij medische vragen verwijs je me naar een arts of diëtist. Antwoord in het Nederlands.');
+  L.push('');
+  const b=bmr(); L.push('Over mij: '+(prof.s==='m'?'man':prof.s==='f'?'vrouw':'')+(prof.a?', '+prof.a+' jaar':'')+(prof.w?', '+prof.w+' kg':'')+(prof.h?', '+prof.h+' cm':'')+(b?', rustverbruik ongeveer '+b+' kcal per dag':'')+'. Ik sport: hardlopen, surfen, wingfoilen, indoor roeien en kracht.');
+  const dayLog=d=>{const es=entries.filter(e=>e.d===d).sort((a,c)=>a.t-c.t), ws=workouts.filter(w=>w.d===d);
+    return {es,ws,kcal:es.reduce((a,e)=>a+e.kcal,0),sport:ws.reduce((a,w)=>a+w.kcal,0)}};
+  const t=dayLog(k);
+  L.push('');L.push('Vandaag ('+k+'):');
+  if(!t.es.length) L.push('- nog niets genoteerd');
+  t.es.forEach(e=>L.push('- '+hm(e.t)+' '+e.name+' ('+e.amt+') '+e.kcal+' kcal'));
+  t.ws.forEach(w=>L.push('- '+hm(w.t)+' sport: '+SPORTS[w.type].label+', '+w.min+' min, ongeveer '+w.kcal+' kcal verbrand'+(w.x?' ('+w.x+')':'')));
+  L.push('Totaal gegeten: '+t.kcal+' kcal'+(b?'; balans na rustverbruik en sport: '+(t.kcal-b-t.sport)+' kcal':''));
+  const pl=plans[k]; if(pl&&pl.type) L.push('Gepland: '+SPORTS[pl.type].label+' om '+pl.time+' ('+pl.min+' min)');
+  if(days>1){
+    L.push('');L.push('Eerdere dagen (totaal gegeten / sport verbrand):');
+    for(let i=1;i<days;i++){const d=new Date(day);d.setDate(d.getDate()-i);const dk=dkey(d),x=dayLog(dk);if(x.es.length||x.ws.length)L.push('- '+dk+': '+x.kcal+' kcal, sport '+x.sport+' kcal')}
+    const cnt={};entries.filter(e=>e.d<=k).forEach(e=>{cnt[e.name]=(cnt[e.name]||0)+1});
+    const fav=Object.entries(cnt).sort((a,c)=>c[1]-a[1]).slice(0,12).map(([n,c])=>n+' ('+c+'x)');
+    if(fav.length){L.push('');L.push('Wat ik vaak eet (mijn smaak): '+fav.join(', '))}
+  }
+  L.push('');L.push('Mijn vraag: '+(q||'(vul zelf aan)'));
+  return L.join('\n');
+}
+function askSheet(){
+  openSheet(`<h3>Vraag het aan Claude</h3><p>De app stuurt zelf niets weg. Je kopieert je gegevens met je vraag en plakt ze in de Claude-app. Dat valt onder je abonnement, zonder extra kosten.</p>
+  <label>Je vraag</label><textarea id="aq" rows="3" placeholder="bijv. Wat kan ik vanavond eten met veel eiwit en weinig calorieën?" style="width:100%;border:0;border-radius:14px;background:var(--in);color:var(--tx);font-size:17px;padding:12px 16px;margin-bottom:12px;font-family:inherit"></textarea>
+  <div class="seg" id="ad"><button data-d="1">Alleen vandaag</button><button data-d="7" class="sel">Laatste 7 dagen</button></div>
+  <button class="btn" id="acopy">Kopieer en open Claude</button><p class="sub" id="astat" style="margin:10px 0 0"></p>`);
+  let days=7;
+  $('ad').onclick=e=>{const b=e.target.closest('button');if(!b)return;days=+b.dataset.d;[...$('ad').children].forEach(x=>x.classList.toggle('sel',x===b))};
+  $('acopy').onclick=async()=>{
+    const txt=buildPrompt($('aq').value.trim(),days);
+    try{await navigator.clipboard.writeText(txt)}catch(e){const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}
+    $('astat').textContent='Gekopieerd. Claude gaat open: plak daar je bericht (houd je vinger in het veld en kies Plak).';
+    setTimeout(()=>window.open('https://claude.ai/new','_blank'),600);
   };
 }
 // ---------- veelgebruikt ----------
