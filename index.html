@@ -503,6 +503,12 @@ function renderPlanner(isToday,plan,ws){
   if(!plan){ el.innerHTML=`<div class="card pad"><p class="big">Ga je vandaag sporten?</p><p class="sub">Hardlopen, surfen, wingfoilen, indoor roeien of kracht. Dan help ik met eten en timing.</p><div class="pbtn" style="margin-top:0"><button class="pri" id="pyes">Ja</button><button id="pno">Nee, vandaag niet</button></div></div>`;
     $('pyes').onclick=planSheet; $('pno').onclick=()=>{plans[dkey(day)]={no:true};save('cal.plans',plans);render()}; return; }
   if(plan.no){ el.innerHTML='<div style="text-align:center"><button class="linkbtn" id="pagain">Toch sporten? Plan het hier</button></div>'; $('pagain').onclick=planSheet; return; }
+  const endT=atTime(...plan.time.split(':').map(Number))+plan.min*60000;
+  if(ws.length||endT<Date.now()){
+    el.innerHTML=ws.length?'':'<div style="text-align:center"><button class="linkbtn" id="plog">Heb je gesport? Voeg je prestatie toe</button></div>';
+    if(!ws.length)$('plog').onclick=()=>workoutSheet(null);
+    return;
+  }
   const sp=SPORTS[plan.type], est=burn(plan.type,plan.min,1);
   const items=suggest(plan);
   const past=atTime(...plan.time.split(':').map(Number))<Date.now();
