@@ -1,0 +1,32 @@
+// Draaien: npm i playwright && node tests/smoke.test.js   (vanuit de map van de app)
+const http=require('http'),fs=require('fs'),path=require('path'),assert=require('assert');
+const {chromium,devices}=require('playwright');
+const root=path.join(__dirname,'..');
+const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png'};
+const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==='/'?'index.html':q.url.split('?')[0]);fs.readFile(f,(e,d)=>{if(e){r.writeHead(404);r.end();return}r.writeHead(200,{'content-type':types[path.extname(f)]||'application/octet-stream'});r.end(d)})});
+(async()=>{
+  await new Promise(r=>srv.listen(0,r));const url='http://localhost:'+srv.address().port+'/index.html';
+  const b=await chromium.launch(),c=await b.newContext({...devices['iPhone 14']}),p=await c.newPage();
+  const errs=[];p.on('pageerror',e=>errs.push(e.message));
+  await p.goto(url);
+  const P=t=>p.evaluate(x=>window.__t.parse(x).items.map(i=>[i.name,i.kcal]),t);
+  assert.deepStrictEqual(await P('4x kop koffie'),[['koffie',10]]);
+  assert.deepStrictEqual((await P('twee boterhammen met kaas')).map(x=>x[0]),['boterham','kaas']);
+  assert.strictEqual((await P('200 gram kip'))[0][1],300);
+  const send=async t=>{await p.fill('#txt',t);await p.press('#txt','Enter');await p.waitForTimeout(120)};
+  await send('twee boterhammen met kaas om half 8');
+  assert(await p.isVisible('#qok'),'vraagt om hoeveelheid');
+  await p.fill('#qmeal','mijn ontbijt');await p.click('#qok');
+  assert((await p.textContent('#total')).replace(/\D/g,'')==='320');
+  await send('mijn ontbijt');assert(await p.isVisible('#qok'),'maaltijd herkend');await p.click('#qok');
+  assert((await p.textContent('#total')).replace(/\D/g,'')==='640');
+  assert(await p.isVisible('text=Eiwit'),'macros zichtbaar');
+  await send('45 minuten hardlopen');
+  assert(await p.isVisible('text=Tekort'),'balans');
+  await p.click('#weekbtn');assert(await p.isVisible('text=Afgelopen 7 dagen'));await p.click('#sx');
+  await p.click('#gear');await p.click('#m5');assert(await p.isVisible('text=Controleer mijn telefoon'));await p.click('#sx');
+  await p.click('#gear');assert(await p.isVisible('text=Back-up maken'));await p.click('#sx');
+  assert.deepStrictEqual(errs,[]);
+  console.log('Alle controles geslaagd');
+  await b.close();srv.close();
+})().catch(e=>{console.error('MISLUKT:',e.message);process.exit(1)});
