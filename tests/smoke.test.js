@@ -13,6 +13,7 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   assert.deepStrictEqual(await P('4x kop koffie'),[['koffie',10]]);
   assert.deepStrictEqual((await P('twee boterhammen met kaas')).map(x=>x[0]),['boterham','kaas']);
   assert.strictEqual((await P('200 gram kip'))[0][1],300);
+  for(const [t,n] of [['een kapsalon','kapsalon'],['roggebrood','roggebrood'],['een bagel met zalm','bagel'],['pad thai','pad thai'],['een glas kefir','kefir'],['een energiegel','energiegel'],['een portie biryani','biryani'],['een stuk worteltaart','worteltaart'],['een pilsener','pilsener']]) assert.strictEqual((await P(t))[0][0],n,t);
   const send=async t=>{await p.fill('#txt',t);await p.press('#txt','Enter');await p.waitForTimeout(120)};
   await send('twee boterhammen met kaas om half 8');
   assert(await p.isVisible('#qok'),'vraagt om hoeveelheid');
