@@ -1,0 +1,39 @@
+// Eiwit, koolhydraten, vet (gram) en alcohol (gram) per 100 g of ml, per productgroep.
+// Sleutel = eerste naam van de groep in foods.js / foods2.js. Gemiddelde waarden, afgerond (gangbare Nederlandse voedingstabellen).
+// Waar kcal in de productlijst meer dan 8% afwijkt van 4*eiwit + 4*koolhydraten + 9*vet + 7*alcohol, wordt kcal hieruit herberekend zodat alles klopt.
+const MACRO100={
+'boterham':[9.5,42,2.5],'witte boterham':[8.5,48,2.5],'beschuit':[12,73,6],'cracker':[10,68,10],'rijstwafel':[8,80,3],'croissant':[8,45,21],'krentenbol':[8,52,5],'broodje':[9,50,3],'volkoren broodje':[10,41,3.5],'stokbrood':[9,54,1.5],'wrap':[8,50,7],'tosti':[14,28,12],
+'havermout':[13,60,7],'muesli':[10,65,8],'granola':[9,60,18],'cornflakes':[7,84,1],'ontbijtkoek':[5,75,1.5],'pannenkoek':[6.5,28,9],'poffertjes':[7,41,7],
+'kaas':[25,0,30],'30+ kaas':[31,0,17],'smeerkaas':[6,4,22],'huttenkase':[12,3,4.5],'mozzarella':[19,1,19],'feta':[16,1,21],
+'ham':[19,1,3],'salami':[25,1,38],'rookvlees':[22,1,2],'filet americain':[13,2,20],'pindakaas':[25,10,51],'hagelslag':[5,64,22],'jam':[0.4,60,0.1],'honing':[0.3,80,0],'nutella':[6,57,31],'boter':[0.5,0.5,82],'halvarine':[0,0.5,39.5],'hummus':[7.5,12,25],'avocado':[2,1.5,15],
+'ei':[12.5,0.5,10],'gebakken ei':[13.5,0.5,15],'omelet':[10,1,13],'kip':[27,0,5],'kippendij':[20,0,15],'gehakt':[18,0,20],'biefstuk':[23,0,8],'varkenshaas':[23,0,6.5],'karbonade':[19,0,21],'bacon':[26,1,38],'rookworst':[13,2,27],'knakworst':[12,3,23.5],'shoarma':[19,2,15],
+'zalm':[21,0,13],'gerookte zalm':[23,0,10],'tonijn':[25,0,1],'haring':[17,0,15],'kabeljauw':[20,0,1.3],'makreel':[19,0,17],'garnalen':[20,0.5,1.5],'kibbeling':[13,17,16],'vissticks':[13,18,10.5],
+'tofu':[12,1.5,7],'tempeh':[18,7,10.5],'vegaburger':[16,10,11],
+'rijst':[2.7,28,0.3],'zilvervliesrijst':[2.7,26,1],'pasta':[5.5,30,1],'volkoren pasta':[5.5,26,1.2],'couscous':[3.8,23,0.6],'quinoa':[4.4,21,1.9],
+'aardappel':[2,17.5,0.1],'gebakken aardappelen':[2.5,22,6],'puree':[2,14,4],'friet':[3.5,37,15],'frikandel':[10,10,20],'kroket':[6,19,15],'bitterbal':[6,19,22],'kaassouffle':[10,24,18],'loempia':[6,24,13],'pizza':[11,30,10],'hamburger':[14,22,13],'big mac':[13,21,13],'durum':[13,24,10],
+'soep':[2,5.5,1.7],'erwtensoep':[6.5,11,3.5],'salade':[1.3,2.5,0.3],'caesar salade':[9,6,8],'nasi':[5,24,5],'lasagne':[8,14,7],'spaghetti bolognese':[7,17,4.5],'chili con carne':[9,10,4],'curry':[8,13,6.5],'wokgerecht':[7,13,4.5],'sushi':[5,30,1],'poke bowl':[8,17,4],'burrito':[9,26,8],
+'groente':[2,4,0.4],'erwten':[6,14,0.5],'bonen':[8,17,1],'olijven':[1,3,15],
+'appel':[0.3,12,0.3],'banaan':[1.1,21,0.3],'peer':[0.4,13,0.2],'sinaasappel':[0.9,10,0.2],'mandarijn':[0.7,10.5,0.2],'kiwi':[1.1,13,0.5],'aardbeien':[0.9,8,0.4],'druiven':[0.7,17,0.2],'mango':[0.6,14,0.3],'ananas':[0.5,12,0.1],'meloen':[0.6,6.5,0.2],'perzik':[0.9,10,0.1],'fruit':[0.7,12,0.3],'rozijnen':[3,70,0.5],
+'yoghurt':[3.5,5,1.5],'griekse yoghurt':[5,4,9],'kwark':[10,4,0.3],'vla':[3.5,18,3],'melk':[3.5,4.8,1.5],'volle melk':[3.4,4.7,3.5],'karnemelk':[3.4,4,0.5],'havermelk':[1,6.5,1.5],'chocomel':[3.2,12.5,2],'slagroom':[2,3,32],'ijs':[3.5,25,11],'magnum':[3,28,20],
+'water':[0,0,0],'koffie':[0,0,0],'cappuccino':[2,3.5,2.5],'latte':[2.5,4,2.7],'thee':[0,0,0],'suiker':[0,100,0],'cola':[0,10.6,0],'limonade':[0,6,0],'cola zero':[0,0,0],'jus':[0.7,9.5,0.2],'energiedrank':[0,11,0],'sportdrank':[0,6,0],
+'bier':[0.4,3.3,0,3.8],'speciaalbier':[0.6,5,0,5.6],'alcoholvrij bier':[0.3,4.5,0],'wijn':[0.1,2.5,0,10],'prosecco':[0.1,3,0,8.8],'gin tonic':[0,7,0,5.5],'wodka':[0,0,0,32],'cocktail':[0,14,0,6],
+'eiwitshake':[78,8,6],'chips':[6,50,35],'nootjes':[20,10,53],'borrelnootjes':[11,40,33],'popcorn':[9,55,19],'chocolade':[7,57,31],'pure chocolade':[7,41,41],'mars':[4.5,70,20],'koek':[6,66,18],'stroopwafel':[4,72,18],'mueslireep':[6,65,15],'proteinereep':[32,32,12],'taart':[4,45,15],'brownie':[5,52,22],'cake':[5,52,20],'wafel':[6,58,19],'oliebol':[5,45,12],'appelflap':[4,37,18],'snoep':[3,77,2.5],
+'mayonaise':[1,3,76],'fritessaus':[1,9,32],'ketchup':[1.2,26,0.1],'pindasaus':[7,13,19],'pastasaus':[1.8,9,3.5],'dressing':[0.5,8,35],'pesto':[5,5,45],'olie':[0,0,100],'sate':[19,5,12],
+'calve pindakaas':[25,10,51],'hellmanns':[1,3,76],'heinz ketchup':[1.2,26,0.1],'optimel':[3.4,6.2,0.1],'danio':[5,12,2.5],'brinta':[12,64,4.5],'special k':[14,72,3],'lays':[6,51,33],'oreo':[5,69,19],'maltesers':[7,59,30],'duyvis':[26,10,51],'cup a soup':[1.2,6,1.3],'iglo':[9,20,15],'starbucks':[1.5,12,2],'nespresso':[0.2,0.4,0.1],'monster energy':[0,11,0],'aquarius':[0,5.6,0],'crystal clear':[0,1,0],'arizona':[0,10.5,0],'coca cola zero':[0,0,0],'jupiler':[0.4,3,0,4.4],'bacardi':[0,0,0,32],'jumbo pizza':[11,31,9],'mcdonalds':[12,25,13],'verkade':[6,68,20],'tony chocolonely':[7,55,31],'bombay sapphire':[0,0,0,32],
+'roggebrood':[6,38,1.5],'waldkorn':[10,42,4],'knackebrod':[10,67,2.5],'eiwitbrood':[22,28,6],'bagel':[10,53,1.5],'ciabatta':[9,52,3],'naan':[9,52,7],'pita':[9,55,1.5],'sandwich':[12,27,11],'broodje gezond':[10,26,10],'broodje kaas':[14,26,13],'broodje ham':[13,28,9],'broodje hamburger':[13,25,16],'uitsmijter':[12,10,10],'avocado toast':[5,21,13],'appelcake':[5,48,16],'ontbijtkoek met kaas':[6,56,4],'kinderchocolade pasta':[3.5,58,32],'tahini':[17,12,54],'leverworst':[13,3,24],'rolpens':[14,1,16],'carpaccio':[22,0,4],'huzarensalade':[3,9,23],'zachte kaas':[20,0.5,26],'parmezaan':[36,0,29],'halloumi':[22,2,23],'kaasblokjes':[25,0,30],'tzatziki':[3.5,3.5,7],'guacamole':[2,5,13],'salsa':[1.5,7,0.3],'tapenade':[2,5,30],
+'chiazaad':[21,10,46],'chiapudding':[4,15,8],'smoothie bowl':[2.5,20,3.5],'rijstpap':[3,19,2],'rijstnoedels':[3,28,0.3],'polenta':[3.5,22,1],'kokosnoot':[3,14,31],'kastanjes':[3,44,2],'pepernoten':[6,72,13],'marsepein':[8,50,20],'chocoladeletter':[7,57,31],
+'hachee':[11,8,7],'bruine bonen met spek':[7,12,4],'zuurkoolschotel':[5,10,7.5],'gevulde paprika':[7,8,6],'ratatouille':[1.5,6,4.7],'gado gado':[10,11,7.5],'patat speciaal':[3,33,21],'kapsalon':[9,15,14],'kipnuggets':[14,14,15.5],'cordon bleu':[15,14,15],'bamischijf':[8,22,19],'gevulde koek':[5,56,17],'bossche bol':[5,38,23],'tiramisu':[5,27,14],'yoghurtijs':[3,25,5.5],'appelmoes':[0.3,17,0.1],'dumle':[3,77,2.5],
+'kalkoen':[23,0,2.2],'lamsvlees':[19,0,19],'varkensgehakt':[18,0,14.5],'merguez':[14,2,26],'droge worst':[30,2,31],'kipsate met pindasaus':[19,5,12],'zeebaars':[20,0,3.5],'mosselen':[12,3,2],'inktvis':[15,8,7],'paling':[18,0,22],'ansjovis':[24,0,12],'visburger':[12,22,13],'falafel':[12,28,13],'seitan':[19,9,7.5],'hummus wrap':[8,26,10],
+'ramen':[4,7,1.5],'pad thai':[7,21,6.5],'dim sum':[8,26,7],'tikka masala':[10,7,9.5],'dal':[6,14,3],'biryani':[5,24,5],'carbonara':[8,21,8.5],'pasta pesto':[5,23,4],'pasta met kip':[9,18,4.5],'gnocchi':[3.5,31,1],'calzone':[11,30,10],'bruschetta':[5,25,8],'minestrone':[2.5,9,2],'burrito bowl':[7.5,21,5.5],'shakshuka':[6,12.5,5],'koftes':[14,10,17],'kimchi':[6.5,18.5,4.2],'samosa':[6,28,14],'hotdog broodje':[10,27,16],
+'koolsalade':[1.5,9,13],'tomatensalade':[2,6,5.5],'gebakken ui':[1.5,6,4.5],'rode biet':[1,4.8,0.1],'spruiten':[3,4.5,0.5],'kokosmelk':[2.5,5.5,5],'zure room':[2.5,3,19],'kefir':[3.6,5,3],'milkshake':[3.2,18,3],'ijskoffie':[1.5,7,1.5],'matcha latte':[2.5,6.5,2.2],'espresso macchiato':[0.3,1,0.3],'groentesap':[1,5,0.2],'kokoswater':[0.1,3.5,0],'cider':[0,8,0,8],'advocaat':[1,23,1,21],'pilsener':[0.4,4,0,5.3],'wit bier':[0.3,5.8,0],
+'energiegel':[0,70,0],'maltodextrine':[0,95,0],'creatine':[0,0,0],'stevia':[0,0,0],'agave':[0,76,0],'soep met brood':[9,20,9]
+};
+(function(){
+  // kcal bijstellen waar de lijst meer dan 8% afwijkt van de macro's; MACRO per product opzoekbaar via MACRO_OF
+  FOODS.forEach(f=>{
+    const key=f[0].split('|')[0], m=MACRO100[key]; if(!m) return;
+    const k=4*m[0]+4*m[1]+9*m[2]+7*(m[3]||0);
+    if(f[1]>20 && Math.abs(k-f[1])/f[1]>0.08) f[1]=Math.round(k);
+    f.m100=m;
+  });
+})();

@@ -62,7 +62,7 @@ function parseSeg(seg,prev){
   }
   const kcal=Math.round(k100*grams/100);
   let amt; if(explicit) amt=Math.round(grams)+(liquid?' ml':' g'); else amt=(qty%1?qty.toString().replace('.',','):qty)+' × '+unit;
-  return {name:hit.alias,kcal,sc,cat,amt,count:explicit?null:qty,unit:explicit?null:unit,known:true,k100,per:perU,grams,liq:liquid,given:explicit};
+  return {name:hit.alias,kcal,sc,cat,amt,count:explicit?null:qty,unit:explicit?null:unit,known:true,k100,per:perU,grams,liq:liquid,given:explicit,m100:f.m100||null};
 }
 function parse(text){
   const t=norm(text).replace(/(\d)\s*x\b/g,'$1 ').replace(/\bx\s*(\d)/g,'$1');
@@ -121,7 +121,7 @@ function extractTime(raw){
 }
 function addItems(items,tm,img){
   const t=tm||stamp(), ids=[];
-  items.forEach((it,i)=>{const e={id:Date.now()+i+Math.random(),d:dkey(day),t:t+i,name:it.name,amt:it.amt,kcal:it.kcal,sc:it.sc,cat:it.cat,count:it.count??null,unit:it.unit??null,per:it.per??null,liq:it.liq??null};const mm=it.m||macros(it.kcal,it.cat,it.name);if(mm)e.m=mm;if(img)e.img=img;entries.push(e);ids.push(e.id)});
+  items.forEach((it,i)=>{const e={id:Date.now()+i+Math.random(),d:dkey(day),t:t+i,name:it.name,amt:it.amt,kcal:it.kcal,sc:it.sc,cat:it.cat,count:it.count??null,unit:it.unit??null,per:it.per??null,liq:it.liq??null};const mm=it.m||(it.m100&&it.k100>=0?(it.k100>0?{p:+(it.m100[0]*it.kcal/it.k100).toFixed(1),c:+(it.m100[1]*it.kcal/it.k100).toFixed(1),f:+(it.m100[2]*it.kcal/it.k100).toFixed(1)}:{p:0,c:0,f:0}):macros(it.kcal,it.cat,it.name));if(mm)e.m=mm;if(img)e.img=img;entries.push(e);ids.push(e.id)});
   save('cal.entries',entries); lastAdded=ids; render();
   const k=items.reduce((a,b)=>a+b.kcal,0), hm=new Date(t).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
   toast(items.map(i=>i.name).join(', ')+' · '+k+' kcal · '+hm);
@@ -172,7 +172,7 @@ function qtySheet(items,tm,after){
       return {...it,kcal:Math.round(it.k100*g[i]/100),amt:gr+' '+u}}).filter(o=>o.kcal>=0&&g[items.indexOf(items.find(x=>x.name===o.name&&x.amt!==undefined))]!==0||true);
     items.forEach((it,i)=>{lastAmt[it.name]=Math.round(g[i])}); save('cal.last',lastAmt);
     const mn=$('qmeal')?$('qmeal').value.trim():'';
-    if(mn){meals[mn.toLowerCase()]={label:mn,items:items.map((it,i)=>({name:it.name,k100:it.k100,per:it.per,unit:it.unit,liq:it.liq,sc:it.sc,cat:it.cat,count:it.count,grams:Math.round(g[i])}))};save('cal.meals',meals)}
+    if(mn){meals[mn.toLowerCase()]={label:mn,items:items.map((it,i)=>({name:it.name,m100:it.m100,k100:it.k100,per:it.per,unit:it.unit,liq:it.liq,sc:it.sc,cat:it.cat,count:it.count,grams:Math.round(g[i])}))};save('cal.meals',meals)}
     closeSheet(); addItems(out,tm); if(after) setTimeout(after,250);
   };
 }
@@ -271,7 +271,7 @@ function analyse(list,total){
   if(M.length&&mp>0){const w=prof.w||106; tips.push(['💪',`Eiwit ${Math.round(mp)} g, dat is ${(mp/w).toFixed(1).replace('.',',')} g per kg lichaamsgewicht. Veel sporters mikken op ongeveer 1,2 tot 2 g per kg per dag (algemene richtlijn).`])}
   const macroHtml=M.length&&mk>0?`<div class="bar" style="margin-top:16px"><i style="width:${mp*4/mk*100}%;background:#5e5ce6"></i><i style="width:${mc*4/mk*100}%;background:#ffd60a"></i><i style="width:${mf*9/mk*100}%;background:#ff6482"></i></div>
     <div class="leg"><span style="--c:#5e5ce6">Eiwit <b>${Math.round(mp)} g</b></span><span style="--c:#ffd60a">Koolhydraten <b>${Math.round(mc)} g</b></span><span style="--c:#ff6482">Vet <b>${Math.round(mf)} g</b></span></div>
-    <p class="note" style="margin:8px 0 0;text-align:left">Macro's zijn grof geschat per soort product${unk?`, ${unk} ${unk===1?'regel telt':'regels tellen'} niet mee`:''}. Bij gescande producten zijn ze exact.</p>`:'';
+    <p class="note" style="margin:8px 0 0;text-align:left">Macro's zijn schattingen op basis van gemiddelde waarden per product${unk?`, ${unk} ${unk===1?'regel telt':'regels tellen'} niet mee`:''}. Bij gescande producten komen ze van het etiket (Open Food Facts).</p>`:'';
   return `<h2>Analyse van deze dag</h2><div class="card pad">
     <div class="bar"><i style="width:${pg}%;background:var(--g)"></i><i style="width:${pm}%;background:var(--m)"></i><i style="width:${ps}%;background:var(--s)"></i></div>
     <div class="leg"><span style="--c:var(--g)">Goed <b>${Math.round(pg)}%</b></span><span style="--c:var(--m)">Met mate <b>${Math.round(pm)}%</b></span><span style="--c:var(--s)">Minder goed <b>${Math.round(ps)}%</b></span></div>
