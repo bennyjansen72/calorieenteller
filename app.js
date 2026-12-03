@@ -1,4 +1,4 @@
-const APP_VERSION='2.8';
+const APP_VERSION='3.0';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -6,6 +6,28 @@ const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&qu
 const dkey=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const load=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch(e){return f}};
 const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+// ---------- iconen: eigen lijntekeningen op 24×24, kleur volgt de tekst ----------
+const ICONS={
+  plus:'<path d="M12 5v14M5 12h14"/>', x:'<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>', check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  chevL:'<path d="M15 5l-7 7 7 7"/>', chevR:'<path d="M9 5l7 7-7 7"/>',
+  camera:'<path d="M3.5 8.5A2.5 2.5 0 0 1 6 6h1.8l1.6-2h5.2l1.6 2H18a2.5 2.5 0 0 1 2.5 2.5v9A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z"/><circle cx="12" cy="13" r="3.6"/>',
+  image:'<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.7"/><path d="M20.5 15.5l-4.8-4.8L6 19.5"/>',
+  scan:'<path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H8M16 4h1.5A2.5 2.5 0 0 1 20 6.5V8M20 16v1.5a2.5 2.5 0 0 1-2.5 2.5H16M8 20H6.5A2.5 2.5 0 0 1 4 17.5V16M8 9h8M8 12h8M8 15h5"/>',
+  text:'<path d="M5 6h14M5 10h14M5 14h9M5 18h6"/>', clip:'<path d="M19 11.5l-7 7a4.6 4.6 0 0 1-6.5-6.5l7.5-7.5a3 3 0 0 1 4.3 4.3l-7.4 7.4a1.5 1.5 0 0 1-2.1-2.1l6.7-6.7"/>',
+  search:'<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>', share:'<path d="M12 3.5v11M7.5 8 12 3.5 16.5 8"/><path d="M6 11.5v7A2.5 2.5 0 0 0 8.5 21h7a2.5 2.5 0 0 0 2.5-2.5v-7"/>',
+  trash:'<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.2a2 2 0 0 0 2 1.8h5.2a2 2 0 0 0 2-1.8L17.5 7"/>', edit:'<path d="M4 20h4.2L19.4 8.8a2.3 2.3 0 0 0-3.2-3.2L5 16.8z"/><path d="M14.5 7.3l3.2 3.2"/>',
+  copy:'<rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.5V6A2.5 2.5 0 0 0 13 3.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5"/>',
+  play:'<path d="M8 5.8v12.4a1 1 0 0 0 1.5.9l10-6.2a1 1 0 0 0 0-1.8l-10-6.2A1 1 0 0 0 8 5.8z"/>', clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  chart:'<path d="M6 19v-7M12 19V6M18 19v-4"/>', user:'<circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/>',
+  book:'<path d="M12 6.5C10.3 5 8.2 4.5 3.5 4.5v14c4.7 0 6.8.5 8.5 2 1.7-1.5 3.8-2 8.5-2v-14c-4.7 0-6.8.5-8.5 2zM12 6.5v14"/>',
+  cart:'<path d="M3 4h2.3l2.2 10.3a2 2 0 0 0 2 1.6h7.4a2 2 0 0 0 1.9-1.5L20.6 8H6.2"/><circle cx="10" cy="19.6" r="1.3"/><circle cx="17" cy="19.6" r="1.3"/>',
+  bowl:'<path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0z"/><path d="M9 4.5c-.9 1.1.9 2.1 0 3.4M13 4.5c-.9 1.1.9 2.1 0 3.4M17 4.5c-.9 1.1.9 2.1 0 3.4"/>',
+  chat:'<path d="M20 11.5a8 8 0 0 1-11.7 7.1L4 19.8l1.2-4A8 8 0 1 1 20 11.5z"/>', shield:'<path d="M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5-4.3-1.5-7.5-5-7.5-9.5V6z"/><path d="M8.8 12l2.2 2.2 4.3-4.4"/>',
+  down:'<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>', up:'<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14"/>',
+  mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>', bolt:'<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>',
+  flame:'<path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.4 2.5-5.6 3.6-8.3.4 1.6 1.3 2.6 2.4 3.1C11.6 6.5 13 4.4 15 3c.2 2.8 1.6 4.4 2.6 6 .9 1.5 1.4 3 1.4 4.6C19 18 16 21 12 21z"/>'
+};
+const ic=(n,c)=>'<svg class="i'+(c?' '+c:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[n]||'')+'</svg>';
 
 // ---------- data ----------
 let entries=load('cal.entries',[]);
@@ -207,8 +229,15 @@ function edit(id){
   $('eok').onclick=()=>{const k=parseInt($('ek').value);if(k>=0){if(e.m&&e.kcal>0&&k!==e.kcal){const f=k/e.kcal;e.m={p:+(e.m.p*f).toFixed(1),c:+(e.m.c*f).toFixed(1),f:+(e.m.f*f).toFixed(1)}}e.kcal=k}const nn=$('en').value.trim();if(nn)e.name=nn;setTime(e,$('et').value);save('cal.entries',entries);render();closeSheet();backToLog()};
   $('edel').onclick=()=>{entries=entries.filter(x=>x!==e);save('cal.entries',entries);render();closeSheet();backToLog()};
 }
-function openSheet(h){$('sheet').innerHTML='<button class="xbtn" id="sx" aria-label="Sluiten">✕</button>'+h;$('sheetbg').classList.add('show');$('sheet').scrollTop=0;$('sx').onclick=()=>{closeSheet();pending=null}}
-function closeSheet(){$('sheetbg').classList.remove('show')}
+let sheetT=0;
+function openSheet(h){clearTimeout(sheetT);$('sheet').innerHTML='<div class="grab"></div><button class="xbtn" id="sx" aria-label="Sluiten">'+ic('x')+'</button>'+h;$('sheetbg').classList.remove('out');$('sheetbg').classList.add('show');$('sheet').scrollTop=0;$('sx').onclick=()=>{closeSheet();pending=null}}
+function closeSheet(){const bg=$('sheetbg');if(!bg.classList.contains('show')||bg.classList.contains('out'))return;bg.classList.add('out');clearTimeout(sheetT);sheetT=setTimeout(()=>bg.classList.remove('show','out'),200)}
+// een vel sluit je ook door het bovenaan omlaag te vegen
+(()=>{const sh=$('sheet');let y0=null,dy=0;
+  sh.addEventListener('touchstart',e=>{if(sh.scrollTop>0||e.target.closest('input,textarea,select,.step,.rstep,.seg'))return;y0=e.touches[0].clientY;dy=0},{passive:true});
+  sh.addEventListener('touchmove',e=>{if(y0==null)return;dy=e.touches[0].clientY-y0;if(dy>0&&sh.scrollTop<=0){sh.style.transition='none';sh.style.transform='translateY('+dy+'px)'}else if(dy<0){y0=null;sh.style.transform=''}},{passive:true});
+  sh.addEventListener('touchend',()=>{if(y0==null)return;y0=null;sh.style.transition='';sh.style.transform='';if(dy>110){closeSheet();pending=null}});
+})();
 $('sheetbg').onclick=e=>{if(e.target===$('sheetbg')){closeSheet();if(pending){pending=null}}};
 
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();pending=null;if($('scan').classList.contains('show'))scanStop()}});
@@ -233,20 +262,20 @@ let fold=load('cal.fold',{analysis:true});
 function applyFold(){['balance','sport','analysis'].forEach(id=>$(id).classList.toggle('closed',!!fold[id]))}
 ['balance','sport','analysis'].forEach(id=>$(id).addEventListener('click',e=>{if(!e.target.closest('h2'))return;fold[id]=!fold[id];save('cal.fold',fold);applyFold()}));
 let logRows=[], logReturn=false;
-function renderTiles(){
-  const r=typeof recipes!=='undefined'?recipes.length:0, m=Object.keys(meals).length, t=(n,w)=>n?n+' '+(n===1?w[0]:w[1]):'nog geen';
-  $('tilerecn').textContent=t(r,['recept','recepten']); $('tilemealn').textContent=t(m,['maaltijd','maaltijden']);
-  const sh=typeof shop!=='undefined'?shop.filter(i=>!i.done).length:0; $('tileshopn').textContent=sh?sh+' nog te halen':'leeg';
+// het rode getal op de tab Boodschappen: hoeveel je nog moet halen
+function renderCounts(){
+  const n=typeof shop!=='undefined'?shop.filter(i=>!i.done).length:0, b=$('shopbadge');
+  b.hidden=!n; b.textContent=n>99?'99+':n;
 }
-$('tilerec').onclick=()=>recipesSheet(); $('tilemeal').onclick=()=>mealsSheet(); $('tileshop').onclick=()=>shopSheet();
 function render(){
-  typeChips(); renderTiles();
+  typeChips(); renderCounts();
   const k=dkey(day), today=dkey(new Date()), list=entries.filter(e=>e.d===k).sort((a,b)=>a.t-b.t);
   const ws=workouts.filter(w=>w.d===k), plan=plans[k];
   const total=list.reduce((a,e)=>a+e.kcal,0);
   const diff=Math.round((new Date(today)-new Date(k))/864e5);
   $('dayname').textContent=diff===0?'Vandaag':diff===1?'Gisteren':day.toLocaleDateString('nl-NL',{weekday:'long'});
-  $('daydate').textContent=day.toLocaleDateString('nl-NL',{day:'numeric',month:'long'});
+  $('daydate').textContent=day.toLocaleDateString('nl-NL',diff<=1?{weekday:'long',day:'numeric',month:'long'}:{day:'numeric',month:'long'});
+  if(document.body.dataset.tab==='today')$('toptitle').textContent=$('dayname').textContent;
   $('next').disabled=diff<=0;
   $('total').textContent=total.toLocaleString('nl-NL');
   renderRest(total,ws);
@@ -259,12 +288,13 @@ function render(){
   if(!rows.length){ $('list').innerHTML='<div class="card"><div class="empty"><b>Nog niets genoteerd</b>Tik op de microfoon en zeg bijvoorbeeld<br>“een bruine boterham met kaas en een glas melk om half 9”.</div></div>'; }
   else{
     const le=list[list.length-1], n=list.length+ws.length;
-    $('list').innerHTML=`<button class="card logcard" id="logopen"><span class="ico">🕒</span><span class="t"><b>Dagverloop</b><span>${n} ${n===1?'regel':'regels'}${le?' · laatst: '+esc(le.name)+' om '+hm(le.t):''}</span></span><span class="ch">›</span></button>`;
+    $('list').innerHTML=`<button class="card logcard" id="logopen"><span class="ico tint plain">${ic('clock')}</span><span class="t"><b>Dagverloop</b><span>${n} ${n===1?'regel':'regels'}${le?' · laatst: '+esc(le.name)+' om '+hm(le.t):''}</span></span>${ic('chevR','ch')}</button>`;
   }
   renderBalance(total,ws,diff===0);
   renderSport(ws,diff===0);
   $('analysis').innerHTML=list.length?analyse(list,total):'';
   renderMacroRow(list); applyFold();
+  if(document.body.dataset.tab==='me'&&typeof renderMe==='function') renderMe(); // gegevens op Ik actueel houden
 }
 $('list').onclick=e=>{if(e.target.closest('#logopen'))logSheet()};
 function logSheet(){
@@ -323,7 +353,7 @@ async function scanStart(){
     $('scanmsg').textContent='Houd de streepjescode in het kader';
   }catch(e){ console.error(e); $('scanmsg').textContent='Geen toegang tot de camera. Kies een foto of typ de cijfers.'; }
 }
-$('scanbtn').onclick=scanStart; $('photobtn').onclick=mealSheet; $('askbtn').onclick=askSheet; $('scanx').onclick=()=>{window.recipeScan=null;scanStop()};
+$('scanbtn').onclick=scanStart; $('photobtn').onclick=mealSheet; $('scanx').onclick=()=>{window.recipeScan=null;scanStop()};
 $('scango').onclick=()=>{const c=$('scancode').value.replace(/\D/g,'');if(c.length>=8){scanStop();handleScan(c)}};
 $('scanpic').onclick=()=>$('scanfile').click();
 $('scanfile').onchange=async()=>{
@@ -420,10 +450,10 @@ function mealSheet(){
   let img=null, items=[], unknown=[];
   openSheet(`<h3>Wat eet je?</h3><p>Foto's blijven op je telefoon. De app kan zelf geen foto's herkennen: vertel wat het is, dan schat ik de calorieën met je hulp.</p>
   <img class="photo" id="mph" alt="">
-  <div class="pbtn" style="margin:0 0 12px"><button id="mcam">📷 Foto maken</button><button id="mlib">🖼 Kies foto</button></div>
+  <div class="pbtn" style="margin:0 0 12px"><button id="mcam">${ic('camera')}Foto maken</button><button id="mlib">${ic('image')}Kies foto</button></div>
   <input type="file" id="mf1" accept="image/*" capture="environment" hidden><input type="file" id="mf2" accept="image/*" hidden>
   <label>Wat is het? Typ of spreek</label>
-  <div style="display:flex;gap:8px;margin-bottom:12px"><input type="text" id="mtx" placeholder="bijv. pasta met kip en room" style="flex:1;height:52px;border:0;border-radius:14px;background:var(--in);color:var(--tx);font-size:17px;padding:0 16px;min-width:0"><button id="mmic" style="width:52px;border:0;border-radius:14px;background:var(--in);font-size:20px">🎤</button></div>
+  <div style="display:flex;gap:8px;margin-bottom:12px"><input type="text" id="mtx" placeholder="bijv. pasta met kip en room" style="flex:1;height:52px;border:0;border-radius:14px;background:var(--in);color:var(--tx);font-size:17px;padding:0 16px;min-width:0"><button id="mmic" aria-label="Spreek in" style="width:52px;border:0;border-radius:14px;background:var(--in);color:var(--tx);display:grid;place-items:center">${ic('mic')}</button></div>
   <button class="btn" id="mgo">Schatten</button><div id="mres"></div>`);
   const setImg=async f=>{if(!f)return;img=await thumb(f);$('mph').src=img;$('mph').classList.add('on')};
   $('mcam').onclick=()=>$('mf1').click(); $('mlib').onclick=()=>$('mf2').click();
@@ -624,7 +654,7 @@ function workoutSheet(w){
   if(!isNew)$('wdel').onclick=()=>{workouts=workouts.filter(x=>x!==w);save('cal.workouts',workouts);render();closeSheet()};
 }
 function renderSport(ws,isToday){
-  $('sport').innerHTML=`<h2>Sport</h2><div class="card pad"><div class="pbtn" style="margin-top:0"><button class="pri" id="addw">+ Prestatie toevoegen</button><button id="addst">👟 Stappen</button></div>${ws.length?'':'<p class="sub" style="margin:10px 0 0">Nog geen sport genoteerd. Je kunt ook zeggen: “45 minuten hardlopen” of “een uur surfen”.</p>'}</div>`;
+  $('sport').innerHTML=`<h2>Sport</h2><div class="card pad"><div class="pbtn" style="margin-top:0"><button class="pri" id="addw">${ic('plus')}Prestatie toevoegen</button><button id="addst">👟 Stappen</button></div>${ws.length?'':'<p class="sub" style="margin:10px 0 0">Nog geen sport genoteerd. Je kunt ook zeggen: “45 minuten hardlopen” of “een uur surfen”.</p>'}</div>`;
   $('addw').onclick=()=>workoutSheet(null);
   $('addst').onclick=stepsSheet;
 }
@@ -749,7 +779,6 @@ function weekSheet(){
   $('wkok').onclick=()=>{const v=parseFloat($('wkg').value.replace(',','.'));if(!v)return;weights[dkey(new Date())]=v;prof.w=v;save('cal.weights',weights);save('cal.prof',prof);closeSheet();render();setTimeout(weekSheet,200)};
 }
 $('weekbtn').onclick=weekSheet;
-$('gear').onclick=menuSheet;
 
 // ---------- menu, back-up, maaltijden, diagnose ----------
 const KEYS=['entries','custom','workouts','plans','codes','prof','meals','last','steps','weights','recipes','shop'];
@@ -769,28 +798,6 @@ function importData(file){
     KEYS.forEach(k=>{if(d[k]!=null)localStorage.setItem('cal.'+k,JSON.stringify(d[k]))});location.reload()}catch(e){toast('Dit is geen geldige back-up van deze app.')}};
   r.readAsText(file);
 }
-function menuSheet(){
-  const lb=+localStorage.getItem('cal.lastbackup')||0;
-  openSheet(`<h3 style="text-transform:none">Menu</h3>
-  <h2 class="mh">Ik</h2><div class="mgroup">
-  <button class="mitem" id="m1"><span class="mi">👤</span>Mijn gegevens<span class="ch">›</span></button></div>
-  <h2 class="mh">Bewaren</h2><div class="mgroup">
-  <button class="mitem" id="m3"><span class="mi">💾</span>Back-up maken<span class="ch">›</span></button>
-  <button class="mitem" id="m4"><span class="mi">↩️</span>Back-up terugzetten<span class="ch">›</span></button></div>
-  <input type="file" id="m4f" accept=".json,application/json" hidden>
-  <p class="sub" style="margin:-6px 6px 14px">${lb?'Laatste back-up: '+new Date(lb).toLocaleDateString('nl-NL',{day:'numeric',month:'long'}):'Je hebt nog geen back-up gemaakt.'}</p>
-  <div class="mgroup"><button class="mitem" id="m5"><span class="mi">🩺</span>Controleer mijn telefoon<span class="ch">›</span></button></div>
-  <p class="sub" style="text-align:center;margin:10px 0 0">Versie ${APP_VERSION}</p>`);
-  $('m1').onclick=profileSheet; $('m5').onclick=diagSheet;
-  $('m3').onclick=async()=>{if(await exportData()){toast('Back-up gemaakt. Bewaar het bestand veilig, bijvoorbeeld in iCloud Drive.');closeSheet()}};
-  $('m4').onclick=()=>$('m4f').click(); $('m4f').onchange=()=>{if($('m4f').files[0])importData($('m4f').files[0])};
-}
-function mealsSheet(){
-  const ks=Object.keys(meals);
-  openSheet(`<h3 style="text-transform:none">Mijn maaltijden</h3><p>Een maaltijd bewaar je bij het invoeren van twee of meer producten. Daarna typ of zeg je alleen de naam.</p>
-  ${ks.length?ks.map(k=>`<div class="mrow"><div class="h"><span>${esc(meals[k].label)}</span><span><button class="linkbtn" data-k="${esc(k)}" style="color:var(--s);padding:0">Verwijder</button></span></div><span class="sub" style="margin:0">${meals[k].items.map(i=>esc(i.name)+' '+i.grams+(i.liq?' ml':' g')).join(', ')}</span></div>`).join(''):'<p class="sub">Nog geen eigen maaltijden.</p>'}`);
-  document.querySelectorAll('#sheet [data-k]').forEach(b=>b.onclick=()=>{delete meals[b.dataset.k];save('cal.meals',meals);renderTiles();mealsSheet()});
-}
 async function diagSheet(){
   const ok=(b,t,f)=>`<div class="tip"><em>${b?'✅':'⚠️'}</em><div>${b?t:f}</div></div>`;
   const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
@@ -802,13 +809,13 @@ async function diagSheet(){
   ${ok(!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)&&location.protocol==='https:','Camera beschikbaar voor scannen.','Camera niet beschikbaar. Open de app via de https-link, of kies bij het scannen een foto.')}
   ${ok(standalone,'Je gebruikt de app vanaf het beginscherm.','Je zit in Safari. Zet de app op je beginscherm voor het beste resultaat.')}
   ${ok(persisted,'Opslag is beveiligd tegen opruimen door je telefoon'+usage+'.','Je telefoon mag de opslag opruimen als je de app lang niet gebruikt'+usage+'. Maak daarom regelmatig een back-up.')}
-  ${ok(!old,'Recente back-up aanwezig.','Je back-up is oud of ontbreekt. Maak er een via het menu.')}
+  ${ok(!old,'Recente back-up aanwezig.','Je back-up is oud of ontbreekt. Maak er een via Ik.')}
   ${ok(navigator.onLine,'Je bent online.','Je bent offline. Scannen en opzoeken van producten werkt dan niet.')}
   </div><p class="sub">Tip: als spraak in de beginscherm-app niet werkt, werkt het meestal wel in Safari of via het toetsenbord.</p>`);
 }
 // ---------- updatemelding en opslag beveiligen ----------
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-(function(){const lb=+localStorage.getItem('cal.lastbackup')||0;if(entries.length>=15&&(!lb||Date.now()-lb>14*864e5)&&localStorage.getItem('cal.nudge')!==dkey(new Date())){localStorage.setItem('cal.nudge',dkey(new Date()));setTimeout(()=>toast('Tip: maak een back-up via het menu (⚙︎).'),1500)}})();
+(function(){const lb=+localStorage.getItem('cal.lastbackup')||0;if(entries.length>=15&&(!lb||Date.now()-lb>14*864e5)&&localStorage.getItem('cal.nudge')!==dkey(new Date())){localStorage.setItem('cal.nudge',dkey(new Date()));setTimeout(()=>toast('Tip: maak een back-up via Ik, onderaan in de balk.'),1500)}})();
 // ---------- nav ----------
 $('prev').onclick=()=>{day.setDate(day.getDate()-1);render()};
 $('next').onclick=()=>{day.setDate(day.getDate()+1);render()};
@@ -819,6 +826,8 @@ txt.oninput=()=>{$('dock').classList.toggle('typing',txt.value.trim().length>0);
 const go=()=>{const v=txt.value;txt.value='';$('dock').classList.remove('typing');typeChips();submit(v)};
 $('send').onclick=go;
 txt.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go();txt.blur()}};
+txt.addEventListener('focus',()=>document.body.classList.add('kb'));
+txt.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==txt)document.body.classList.remove('kb')},120));
 
 // ---------- voice ----------
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;

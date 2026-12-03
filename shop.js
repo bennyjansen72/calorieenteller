@@ -1,7 +1,7 @@
 // ---------- boodschappenlijst ----------
-// Gebruikt helpers uit app.js en recipes.js ($, esc, norm, load, save, openSheet, closeSheet, toast, recipes, rn, r1, rid).
+// Gebruikt helpers uit app.js en recipes.js ($, esc, norm, load, save, ic, toast, recipes, rn, r1, rid). Het scherm is de tab Boodschappen.
 let shop=load('cal.shop',[]);
-const saveShop=()=>{try{save('cal.shop',shop)}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol.')} if(typeof renderTiles==='function')renderTiles()};
+const saveShop=()=>{try{save('cal.shop',shop)}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol.')} if(typeof renderCounts==='function')renderCounts()};
 const LIQUID=/\b(melk|water|olie|azijn|room|slagroom|bouillon|wijn|sap|yoghurt|yoghurt|vla|karnemelk|sojasaus|saus|bier|cola|limonade)\b/i;
 const unitOf=(name,u)=>u==='ml'||(!u&&LIQUID.test(name))?'ml':'g';
 function fmtAmt(g,u){
@@ -26,19 +26,22 @@ function shopFromRecipe(r,n){
 }
 const shopText=()=>'Boodschappenlijst\n'+shop.filter(i=>!i.done).map(i=>'- '+i.name+(i.g?' ('+fmtAmt(i.g,i.u)+')':'')).join('\n');
 
-function shopSheet(){
+function renderShop(){
   const names=()=>[...new Set([...shop.map(i=>i.name),...(typeof recipes!=='undefined'?recipes:[]).flatMap(r=>(r.ings||[]).map(i=>i.name))].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'nl'));
-  openSheet(`<h3 style="text-transform:none">Boodschappenlijst</h3><p id="shcount"></p>
-  <div class="shopadd"><input class="rin" id="shin" type="text" list="shdl" placeholder="Wat moet je halen?" enterkeyhint="done" autocomplete="off" autocapitalize="sentences"><button id="shgo" aria-label="Toevoegen">+</button></div>
+  $('pg-shop').innerHTML=`<header class="lt"><div><small id="shcount"></small><h1>Boodschappen</h1></div><div class="acts"><button class="ib" id="shshare" aria-label="Deel lijst">${ic('share')}</button></div></header>
+  <div class="shopadd"><input class="rin" id="shin" type="text" list="shdl" placeholder="Wat moet je halen?" enterkeyhint="done" autocomplete="off" autocapitalize="sentences"><button id="shgo" aria-label="Toevoegen">${ic('plus')}</button></div>
   <datalist id="shdl">${names().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
-  <div id="shlist"></div>
-  <div class="pbtn" style="margin-top:14px"><button id="shshare">📤 Deel lijst</button><button id="shclear">Gehaalde wissen</button></div>`);
+  <div id="shlist"></div>`;
   const draw=()=>{
     const todo=shop.filter(i=>!i.done), done=shop.filter(i=>i.done);
-    $('shcount').textContent=shop.length?(todo.length?todo.length+' nog te halen':'Alles gehaald 🎉')+(done.length?' · '+done.length+' gehaald':''):'Je lijst is leeg. Voeg hierboven iets toe, of zet de ingrediënten van een recept op de lijst.';
-    const row=i=>`<div class="srow${i.done?' done':''}" data-id="${i.id}"><span class="rck">${i.done?'✓':''}</span><div class="stx"><b>${esc(i.name)}</b>${(i.g||i.src)?`<small>${[i.g?fmtAmt(i.g,i.u):'',i.src?'voor '+esc(i.src):''].filter(Boolean).join(' · ')}</small>`:''}</div><button class="sdel" data-del="${i.id}" aria-label="Verwijder ${esc(i.name)}">✕</button></div>`;
-    $('shlist').innerHTML=todo.map(row).join('')+(done.length?`<h2 style="margin:16px 6px 4px">Gehaald</h2>`+done.map(row).join(''):'');
-    $('shclear').disabled=!done.length; $('shshare').disabled=!todo.length;
+    $('shcount').textContent=shop.length?(todo.length?todo.length+' nog te halen':'Alles gehaald'):'Lijst is leeg';
+    const row=i=>`<div class="srow${i.done?' done':''}" data-id="${i.id}"><span class="rck">${ic('check')}</span><div class="stx"><b>${esc(i.name)}</b>${(i.g||i.src)?`<small>${[i.g?fmtAmt(i.g,i.u):'',i.src?'voor '+esc(i.src):''].filter(Boolean).join(' · ')}</small>`:''}</div><button class="sdel" data-del="${i.id}" aria-label="Verwijder ${esc(i.name)}">${ic('x')}</button></div>`;
+    $('shlist').innerHTML=(!shop.length?`<div class="card emptyst"><div class="eic">${ic('cart')}</div><b>Je lijst is leeg</b><p>Typ hierboven wat je nodig hebt, of zet de ingrediënten van een recept op de lijst.</p><div class="pbtn"><button id="shrec">${ic('book')}Naar mijn recepten</button></div></div>`:'')
+      +(todo.length?`<div class="card">${todo.map(row).join('')}</div>`:(shop.length?`<div class="card emptyst"><div class="eic">${ic('check')}</div><b>Alles gehaald</b><p>Goed gedaan. Wis de gehaalde boodschappen om opnieuw te beginnen.</p></div>`:''))
+      +(done.length?`<h2 class="hrow">Gehaald (${done.length})<button class="linkbtn" id="shclear">Wis gehaald</button></h2><div class="card">${done.map(row).join('')}</div>`:'');
+    if($('shrec')) $('shrec').onclick=()=>showTab('recipes');
+    if($('shclear')) $('shclear').onclick=()=>{shop=shop.filter(i=>!i.done);saveShop();draw()};
+    $('shshare').disabled=!todo.length;
   };
   const add=()=>{const v=$('shin').value; if(!shopAdd(v,null,'','')) return; $('shin').value=''; saveShop(); draw(); $('shin').focus()};
   $('shgo').onclick=add; $('shin').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add()}};
@@ -46,7 +49,6 @@ function shopSheet(){
     const d=e.target.closest('[data-del]'); if(d){shop=shop.filter(i=>i.id!==d.dataset.del);saveShop();draw();return}
     const r=e.target.closest('.srow'); if(!r) return; const it=shop.find(i=>i.id===r.dataset.id); if(it){it.done=!it.done;saveShop();draw()}
   };
-  $('shclear').onclick=()=>{shop=shop.filter(i=>!i.done);saveShop();draw()};
   $('shshare').onclick=async()=>{
     const t=shopText();
     try{ if(navigator.share){await navigator.share({title:'Boodschappenlijst',text:t});return} }catch(e){ if(e.name==='AbortError') return }
@@ -54,3 +56,4 @@ function shopSheet(){
   };
   draw();
 }
+function shopSheet(){ showTab('shop') }

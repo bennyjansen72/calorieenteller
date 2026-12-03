@@ -1,11 +1,12 @@
 // ---------- recepten ----------
-// Gebruikt de helpers uit app.js ($, esc, norm, load, save, openSheet, closeSheet, addItems, toast, scanStart, findFood, macros, codes).
+// Gebruikt de helpers uit app.js ($, esc, norm, load, save, ic, openSheet, addItems, toast, scanStart, findFood, macros, codes)
+// en de navigatie uit nav.js (showTab, openPage, pageHead).
 let recipes=load('cal.recipes',[]);
 const rn=v=>{const n=parseFloat(String(v==null?'':v).replace(',','.'));return isFinite(n)?n:0};
 const r1=n=>String(Math.round(n*10)/10).replace('.',',');
 const E=v=>esc(String(v==null?'':v));
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const saveRecipes=()=>{try{save('cal.recipes',recipes);if(typeof renderTiles==='function')renderTiles();return true}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol. Maak een back-up en verwijder een foto.');return false}};
+const saveRecipes=()=>{try{save('cal.recipes',recipes);if(typeof renderCounts==='function')renderCounts();return true}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol. Maak een back-up en verwijder een foto.');return false}};
 // foto's worden verkleind en als tekst bewaard; video's zijn een link (een videobestand past niet in de opslag van de app)
 const safeImg=s=>typeof s==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(s)?s:'';
 function safeUrl(u){try{const x=new URL(/^https?:\/\//i.test(String(u).trim())?String(u).trim():'https://'+String(u).trim());return /^https?:$/.test(x.protocol)&&x.hostname.includes('.')?x.href:''}catch(e){return ''}}
@@ -39,72 +40,117 @@ function recLookup(name){
   return null;
 }
 
-// ----- lijst -----
-let rsel={};
+// ----- het scherm Recepten: zoeken, kiezen voor vandaag, en je eigen maaltijden -----
+let rsel={}, rseg='rec', rq='';
 const fmtP=n=>String(n).replace('.',',')+(n===1?' portie':' porties');
-function recipesSheet(){
-  const rs=[...recipes].sort((a,b)=>a.name.localeCompare(b.name,'nl'));
-  rsel={};
-  openSheet(`<h3 style="text-transform:none">Mijn recepten</h3><p>${rs.length?'Tik op recepten om ze te kiezen en voeg ze in één keer toe aan je dagboek. Met › open je een recept.':'Maak een recept met ingrediënten. Je ziet de voedingswaarde per portie.'}</p>
-  <div id="rlist">${rs.length?'':'<p class="sub">Nog geen recepten.</p>'}</div>
-  <div class="pbtn" style="margin-top:8px"><button id="rnew">+ Nieuw recept</button><button id="rscan">📷 Foto inscannen</button></div>
-  <div class="stk" id="rbar" hidden><button class="btn" id="rall"></button><button class="linkbtn" id="rshop" style="width:100%;margin-top:4px"></button></div>`);
+const PH=['#c9733f','#5f8f6b','#b85c6e','#5c7fb8','#a07a3c','#7b67b0','#3f8f8f','#b0573f'];
+const phColor=s=>PH[[...String(s)].reduce((a,c)=>a+c.charCodeAt(0),0)%PH.length];
+const recThumb=r=>safeImg(r.img)?`<img class="rth" src="${r.img}" alt="">`:`<span class="rth ph" style="--c:${phColor(r.name)}">${esc((r.name.trim()[0]||'?').toUpperCase())}</span>`;
+const mealKcal=m=>Math.round((m.items||[]).reduce((a,i)=>a+(i.k100||0)*(i.grams||0)/100,0));
+function renderRecipes(){
+  const pg=$('pg-recipes'), nm=Object.keys(meals).length;
+  pg.innerHTML=`<header class="lt"><div><h1>Recepten</h1></div><div class="acts"><button class="ib" id="rscan" aria-label="Recept inscannen">${ic('scan')}</button><button class="ib pri" id="rnew" aria-label="Nieuw recept">${ic('plus')}</button></div></header>
+  <div class="segc" id="rseg" role="tablist"><button data-s="rec" class="${rseg==='rec'?'on':''}">Recepten <span>${recipes.length||''}</span></button><button data-s="meal" class="${rseg==='meal'?'on':''}">Maaltijden <span>${nm||''}</span></button></div>
+  <div id="rbody"></div>
+  <div class="selbar" id="rbar" hidden><div><button class="btn" id="rall"></button><button class="btn sec2" id="rshop"></button></div></div>`;
+  $('rseg').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.s===rseg)return;rseg=b.dataset.s;rsel={};renderRecipes()};
+  $('rnew').onclick=()=>recipeEdit({id:rid(),name:'',por:'4',notes:'',ings:[blankIng()],isNew:true});
+  $('rscan').onclick=scanRecipeSheet;
+  if(rseg==='meal') return drawMeals();
+  const body=$('rbody');
+  if(!recipes.length){
+    body.innerHTML=`<div class="card emptyst"><div class="eic">${ic('book')}</div><b>Nog geen recepten</b><p>Maak een recept met ingrediënten, of scan er een uit een kookboek. Je ziet meteen de voedingswaarde per portie.</p>
+    <div class="pbtn"><button class="pri" id="rnew2">${ic('plus')}Nieuw recept</button><button id="rscan2">${ic('scan')}Inscannen</button></div></div>`;
+    $('rnew2').onclick=$('rnew').onclick; $('rscan2').onclick=scanRecipeSheet; document.body.classList.remove('selecting'); return;
+  }
+  body.innerHTML=`<label class="search">${ic('search')}<input id="rq" type="search" placeholder="Zoek op naam of ingrediënt" value="${E(rq)}" autocomplete="off" enterkeyhint="search"></label><div id="rlist"></div><p class="note" id="rhelp"></p>`;
   const draw=()=>{
-    $('rlist').innerHTML=rs.map(r=>{const t=recTotals(r),n=rsel[r.id];
-      return `<div class="mrow rrow${n?' on':''}" data-id="${r.id}"><span class="rck">${n?'✓':''}</span>${safeImg(r.img)?`<img class="rth" src="${r.img}" alt="">`:''}<div class="rtx"><div class="h"><span>${esc(r.name)}</span><span>${Math.round(t.per.k)} kcal</span></div><span class="sub" style="margin:0">per portie · ${t.n} ${t.n===1?'portie':'porties'}</span>
-      ${n?`<div class="rstep"><button data-d="-.5" data-id="${r.id}">−</button><b>${fmtP(n)}</b><button data-d=".5" data-id="${r.id}">+</button></div>`:''}</div><button class="linkbtn rview" data-id="${r.id}" aria-label="Open recept">›</button></div>`}).join('');
-    const sel=rs.filter(r=>rsel[r.id]), kc=sel.reduce((a,r)=>a+recTotals(r).per.k*rsel[r.id],0);
-    $('rbar').hidden=!sel.length;
-    $('rall').textContent=sel.length?`Voeg ${sel.length} ${sel.length===1?'recept':'recepten'} toe · ${Math.round(kc)} kcal`:'';
-    $('rshop').textContent=sel.length?`🛒 Ingrediënten van ${sel.length===1?'dit recept':'deze '+sel.length+' recepten'} op de boodschappenlijst`:'';
+    const q=norm(rq), rs=[...recipes].sort((a,b)=>a.name.localeCompare(b.name,'nl')).filter(r=>!q||norm(r.name).includes(q)||(r.ings||[]).some(i=>norm(i.name||'').includes(q)));
+    $('rlist').innerHTML=rs.length?`<div class="card rlistc">${rs.map(r=>{const t=recTotals(r),n=rsel[r.id];
+      return `<div class="rrow${n?' on':''}" data-id="${r.id}"><button class="rck" aria-label="${n?'Niet kiezen':'Kies voor vandaag'}">${ic('check')}</button>${recThumb(r)}<div class="rtx"><b>${esc(r.name)}</b><span>${Math.round(t.per.k)} kcal per portie · ${fmtP(t.n)}</span>
+      ${n?`<div class="rstep"><button data-d="-.5" data-id="${r.id}" aria-label="Minder">−</button><b>${fmtP(n)}</b><button data-d=".5" data-id="${r.id}" aria-label="Meer">+</button></div>`:''}</div>${ic('chevR','ch')}</div>`}).join('')}</div>`
+      :`<p class="empty">Geen recept gevonden voor “${esc(rq)}”.</p>`;
+    $('rhelp').textContent=rs.length?'Tik op het rondje om recepten voor vandaag te kiezen. Tik op een recept om het te openen.':'';
+    const sel=recipes.filter(r=>rsel[r.id]), kc=sel.reduce((a,r)=>a+recTotals(r).per.k*rsel[r.id],0);
+    $('rbar').hidden=!sel.length; document.body.classList.toggle('selecting',!!sel.length);
+    $('rall').innerHTML=sel.length?`${ic('plus')}Voeg ${sel.length} ${sel.length===1?'recept':'recepten'} toe · ${Math.round(kc)} kcal`:'';
+    $('rshop').innerHTML=sel.length?`${ic('cart')}Ingrediënten op de boodschappenlijst`:'';
   };
+  $('rq').oninput=()=>{rq=$('rq').value;draw()};
   $('rlist').onclick=e=>{
-    const v=e.target.closest('.rview'); if(v){recipeView(v.dataset.id);return}
     const st=e.target.closest('.rstep button');
     if(st){const id=st.dataset.id,n=Math.round((rsel[id]+parseFloat(st.dataset.d))*10)/10;if(n>=.5)rsel[id]=n;draw();return}
     if(e.target.closest('.rstep'))return;
-    const row=e.target.closest('.rrow'); if(!row)return;
-    const id=row.dataset.id; if(rsel[id])delete rsel[id]; else rsel[id]=1; draw();
+    const row=e.target.closest('.rrow'); if(!row)return; const id=row.dataset.id;
+    if(e.target.closest('.rck')){ if(rsel[id])delete rsel[id]; else rsel[id]=1; draw(); return }
+    recipeView(id);
   };
-  $('rshop').onclick=()=>{const sel=rs.filter(r=>rsel[r.id]);let c=0;sel.forEach(r=>c+=shopFromRecipe(r,r.por));rsel={};saveShop();toast(c+' ingrediënten op de boodschappenlijst gezet.');shopSheet()};
-  $('rall').onclick=()=>{const items=rs.filter(r=>rsel[r.id]).map(r=>recipeItem(r,rsel[r.id]));rsel={};closeSheet();addItems(items)};
-  $('rnew').onclick=()=>recipeEdit({id:rid(),name:'',por:'4',notes:'',ings:[blankIng()],isNew:true});
-  $('rscan').onclick=scanRecipeSheet;
+  $('rshop').onclick=()=>{const sel=recipes.filter(r=>rsel[r.id]);let c=0;sel.forEach(r=>c+=shopFromRecipe(r,r.por));rsel={};saveShop();toast(c+' ingrediënten op de boodschappenlijst gezet.');showTab('shop',{top:true})};
+  $('rall').onclick=()=>{const items=recipes.filter(r=>rsel[r.id]).map(r=>recipeItem(r,rsel[r.id]));rsel={};showTab('today',{top:true});addItems(items)};
   draw();
 }
+function drawMeals(){
+  document.body.classList.remove('selecting');
+  const ks=Object.keys(meals).sort((a,b)=>meals[a].label.localeCompare(meals[b].label,'nl'));
+  $('rbody').innerHTML=ks.length?`<p class="hint">Tik op een maaltijd om hem aan vandaag toe te voegen. Je kunt ook gewoon de naam typen of zeggen.</p>
+    <div class="card" id="mlist">${ks.map(k=>`<div class="mealrow" data-k="${esc(k)}"><span class="ico tint plain">${ic('bowl')}</span><div class="t"><b>${esc(meals[k].label)}</b><span>${meals[k].items.map(i=>esc(i.name)).join(', ')}</span></div><span class="k">${mealKcal(meals[k])||''}${mealKcal(meals[k])?' <small>kcal</small>':''}</span><button class="sdel" data-del="${esc(k)}" aria-label="Verwijder ${esc(meals[k].label)}">${ic('trash')}</button></div>`).join('')}</div>`
+    :`<div class="card emptyst"><div class="eic">${ic('bowl')}</div><b>Nog geen maaltijden</b><p>Voer je twee of meer producten tegelijk in, dan kun je ze als maaltijd bewaren. Daarna typ of zeg je alleen de naam, bijvoorbeeld “mijn ontbijt”.</p></div>`;
+  if(!ks.length) return;
+  $('mlist').onclick=e=>{
+    const d=e.target.closest('[data-del]'); if(d){if(!confirm('"'+meals[d.dataset.del].label+'" verwijderen?'))return;delete meals[d.dataset.del];save('cal.meals',meals);renderRecipes();return}
+    const row=e.target.closest('.mealrow'); if(row) submit(meals[row.dataset.k].label);
+  };
+}
+// oude namen blijven werken
+function recipesSheet(){ showTab('recipes') }
+function mealsSheet(){ rseg='meal'; showTab('recipes') }
 
-// ----- bekijken en toevoegen aan het dagboek -----
+// ----- een recept bekijken: grote foto, voedingswaarde, eten, boodschappen, bereiding -----
+// bereiding met genummerde regels wordt een stappenlijst; anders gewoon tekst
+function prepHTML(t){
+  const L=String(t||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean), num=/^(?:stap\s*)?\d{1,2}\s*[.):-]\s*/i;
+  if(L.length>=2&&L.filter(l=>num.test(l)).length>=Math.ceil(L.length*.6)){
+    const st=[]; L.forEach(l=>{if(num.test(l)||!st.length)st.push(l.replace(num,''));else st[st.length-1]+=' '+l});
+    return `<ol class="steps">${st.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`;
+  }
+  return `<p class="prep">${esc(String(t).trim())}</p>`;
+}
 function recipeView(id,eat){
-  const r=recipes.find(x=>x.id===id); if(!r) return recipesSheet();
+  const r=recipes.find(x=>x.id===id); if(!r) return showTab('recipes');
   eat=eat||1;
-  const t=recTotals(r), fmt=n=>String(n).replace('.',',');
-  const vu=safeUrl(r.video);
-  openSheet(`<button class="linkbtn" id="rback" style="padding:0 0 6px">‹ Alle recepten</button>${safeImg(r.img)?`<img class="rphoto" data-view src="${r.img}" alt="${esc(r.name)}">`:''}<h3 style="text-transform:none">${esc(r.name)}</h3><p>${t.n} ${t.n===1?'portie':'porties'}</p>
-  <p class="big" style="font-size:34px;margin:0;color:var(--tx)">${Math.round(t.per.k)} <small style="font-size:16px;font-weight:500;color:var(--mu)">kcal per portie</small></p>
-  <p class="sub" style="margin:2px 0 12px">${macroLine(t.per)}</p>
-  <p class="sub">Hele recept: ${Math.round(t.total.k)} kcal · ${macroLine(t.total)}</p>
-  <div class="step"><button id="rmin">−</button><b id="reat"></b><button id="rplus">+</button></div>
-  <button class="btn" id="radd"></button>
-  <h2 style="margin:18px 0 4px">Ingrediënten</h2>
-  ${(r.ings||[]).map(i=>`<div class="mrow"><div class="h"><span>${esc(i.name)||'(zonder naam)'}</span><span>${Math.round(ingNut(i).k)} kcal</span></div><span class="sub" style="margin:0">${r1(rn(i.g))} g of ml</span></div>`).join('')}
-  <div class="shopbox"><div class="shr"><span>Boodschappen voor</span><div class="rstep"><button id="smin">−</button><b id="sn"></b><button id="splus">+</button></div></div><button class="btn sec2" id="rshop1">🛒 Op de boodschappenlijst zetten</button></div>
-  ${(r.notes||(r.tpics||[]).some(safeImg))?`<h2 style="margin:18px 0 4px">Bereiding</h2>${r.notes?`<p style="white-space:pre-wrap;color:var(--tx);font-size:16px;line-height:1.5">${esc(r.notes)}</p>`:''}
-  ${(r.tpics||[]).some(safeImg)?`<div class="tthumbs">${r.tpics.filter(safeImg).map((s,i)=>`<div class="tth"><img src="${s}" data-view alt="Foto ${i+1}"></div>`).join('')}</div><p class="sub" style="margin:2px 0 0;font-size:12px">Tik op een foto om hem schermvullend te bekijken.</p>`:''}`:''}
-  ${vu?`<a class="btn vlink" href="${esc(vu)}" target="_blank" rel="noopener">▶ Bekijk video</a>`:''}
-  <div class="pbtn"><button id="redit">Bewerken</button><button id="rdup">Dupliceren</button></div>
-  <button class="btn del" id="rdel">Verwijderen</button>`);
-  const upd=()=>{$('reat').textContent=fmt(eat)+(eat===1?' portie':' porties');$('radd').textContent='Voeg '+Math.round(t.per.k*eat)+' kcal toe aan het dagboek'};
+  const t=recTotals(r), fmt=n=>String(n).replace('.',','), vu=safeUrl(r.video), photo=safeImg(r.img), tp=(r.tpics||[]).filter(safeImg);
+  const g0=n=>Math.round(n)+' g';
+  openPage(`${pageHead({back:'Recepten',title:esc(r.name),right:`<button class="dact" id="redit2" aria-label="Bewerken">${ic('edit')}</button>`,onphoto:!!photo})}
+  ${photo?`<div class="rhero"><img data-view src="${r.img}" alt="${esc(r.name)}"></div>`:''}
+  <div class="rbody">
+  <h1 class="ptitle">${esc(r.name)}</h1><p class="pmeta">${fmtP(t.n)}${(r.ings||[]).length?' · '+r.ings.length+' ingrediënten':''}</p>
+  <div class="card nutri"><div class="kc"><b>${Math.round(t.per.k)}</b><span>kcal per portie</span></div><div><b>${g0(t.per.p)}</b><span>eiwit</span></div><div><b>${g0(t.per.c)}</b><span>koolh.</span></div><div><b>${g0(t.per.f)}</b><span>vet</span></div></div>
+  <p class="wholer">Hele recept: ${Math.round(t.total.k).toLocaleString('nl-NL')} kcal · ${macroLine(t.total)}</p>
+  <div class="card eatbox"><div class="step"><button id="rmin" aria-label="Minder">−</button><b id="reat"></b><button id="rplus" aria-label="Meer">+</button></div>
+  <button class="btn" id="radd"></button></div>
+  <h2>Ingrediënten</h2>
+  <div class="card ingl">${(r.ings||[]).map(i=>{const g=rn(i.g);return `<div class="ingr"><b>${esc(i.name)||'(zonder naam)'}</b>${g?`<span class="amt">${fmtAmt(g,unitOf(i.name,i.u))}</span>`:''}<small>${Math.round(ingNut(i).k)} kcal</small></div>`}).join('')}</div>
+  <div class="card shopbox"><div class="shr"><span>Boodschappen voor</span><div class="rstep"><button id="smin" aria-label="Minder">−</button><b id="sn"></b><button id="splus" aria-label="Meer">+</button></div></div><button class="btn sec2" id="rshop1">${ic('cart')}Op de boodschappenlijst</button></div>
+  ${(r.notes||tp.length)?`<h2>Bereiding</h2><div class="card pad">${r.notes?prepHTML(r.notes):''}
+  ${tp.length?`<div class="tthumbs" style="${r.notes?'margin-top:14px':''}">${tp.map((s,i)=>`<div class="tth"><img src="${s}" data-view alt="Foto ${i+1}"></div>`).join('')}</div><p class="sub" style="margin:2px 0 0;font-size:12px">Tik op een foto om hem schermvullend te bekijken.</p>`:''}</div>`:''}
+  ${vu?`<a class="btn vlink" href="${esc(vu)}" target="_blank" rel="noopener">${ic('play')}Bekijk video</a>`:''}
+  <h2>Recept</h2>
+  <div class="card lrows"><button class="lrow" id="redit"><span class="lic" style="--c:#0a84ff">${ic('edit')}</span><span class="t">Bewerken</span>${ic('chevR','ch')}</button>
+  <button class="lrow" id="rdup"><span class="lic" style="--c:#8e8e93">${ic('copy')}</span><span class="t">Dupliceren</span>${ic('chevR','ch')}</button>
+  <button class="lrow danger" id="rdel"><span class="lic">${ic('trash')}</span><span class="t">Verwijderen</span></button></div>
+  </div>`,{tab:'recipes'});
+  const upd=()=>{$('reat').textContent=fmt(eat)+(eat===1?' portie':' porties');$('radd').innerHTML=ic('plus')+'Voeg '+Math.round(t.per.k*eat)+' kcal toe aan vandaag'};
   let sn=Math.max(.5,rn(r.por)||1); const supd=()=>{$('sn').textContent=String(sn).replace('.',',')+(sn===1?' portie':' porties')}; supd();
   $('splus').onclick=()=>{sn=Math.round((sn+1)*10)/10;supd()}; $('smin').onclick=()=>{if(sn>1){sn=Math.round((sn-1)*10)/10;supd()}};
-  $('rshop1').onclick=()=>{const c=shopFromRecipe(r,sn);saveShop();toast(c+' ingrediënten op de boodschappenlijst gezet.');shopSheet()};
-  $('rback').onclick=recipesSheet;
-  document.querySelectorAll('#sheet [data-view]').forEach(el=>el.onclick=()=>openViewer(el.getAttribute('src')));
+  $('rshop1').onclick=()=>{const c=shopFromRecipe(r,sn);saveShop();toast(c+' ingrediënten op de boodschappenlijst gezet.');showTab('shop',{top:true})};
+  $('rback').onclick=()=>showTab('recipes',{anim:'pop'});
+  document.querySelectorAll('#pg-detail [data-view]').forEach(el=>el.onclick=()=>openViewer(el.getAttribute('src')));
   $('rplus').onclick=()=>{eat=Math.round((eat+.5)*10)/10;upd()};
   $('rmin').onclick=()=>{if(eat>.5){eat=Math.round((eat-.5)*10)/10;upd()}};
-  $('radd').onclick=()=>{logRecipe(r,eat);closeSheet()};
-  $('redit').onclick=()=>recipeEdit(JSON.parse(JSON.stringify(r)));
-  $('rdup').onclick=()=>{const c=JSON.parse(JSON.stringify(r));c.id=rid();c.name+=' (kopie)';recipes.push(c);saveRecipes();recipeView(c.id)};
-  $('rdel').onclick=()=>{if(!confirm('"'+r.name+'" verwijderen?'))return;recipes=recipes.filter(x=>x.id!==r.id);saveRecipes();recipesSheet()};
+  $('radd').onclick=()=>{showTab('today',{top:true});logRecipe(r,eat)};
+  $('redit').onclick=$('redit2').onclick=()=>recipeEdit(JSON.parse(JSON.stringify(r)));
+  $('rdup').onclick=()=>{const c=JSON.parse(JSON.stringify(r));c.id=rid();c.name+=' (kopie)';recipes.push(c);saveRecipes();recipeView(c.id);toast('Kopie gemaakt. Je kijkt nu naar de kopie.')};
+  $('rdel').onclick=()=>{if(!confirm('"'+r.name+'" verwijderen?'))return;recipes=recipes.filter(x=>x.id!==r.id);saveRecipes();showTab('recipes',{anim:'pop'})};
   upd();
 }
 function recipeItem(r,n){
@@ -138,32 +184,40 @@ function recipeEdit(d){
     <div><label>eiwit</label><input class="rin" inputmode="decimal" data-n="${n}" data-f="p" value="${E(i.p)}"></div>
     <div><label>koolh.</label><input class="rin" inputmode="decimal" data-n="${n}" data-f="c" value="${E(i.c)}"></div>
     <div><label>vet</label><input class="rin" inputmode="decimal" data-n="${n}" data-f="f" value="${E(i.f)}"></div></div>
-    <div class="pbtn" style="margin-top:8px"><button data-scan="${n}">Scan product</button><button data-rm="${n}">Verwijder</button></div>
+    <div class="pbtn" style="margin-top:8px"><button data-scan="${n}">${ic('scan')}Scan product</button><button data-rm="${n}">${ic('trash')}Verwijder</button></div>
     <p class="sub" id="ik${n}" style="margin:6px 0 0;font-size:12px"></p></div>`;
+  const start=d.fromScan?'':JSON.stringify(d), dirty=()=>JSON.stringify(d)!==start;
+  let first=true;
   const draw=()=>{
-    openSheet(`<h3 style="text-transform:none">${d.isNew?'Nieuw recept':'Recept bewerken'}</h3>
-    ${d.fromScan?`<div class="rnote">📷 Dit is een concept uit je foto. Controleer de namen, hoeveelheden en voedingswaarden.${d.raw?`<details><summary>Gelezen tekst bekijken</summary><pre>${E(d.raw)}</pre></details>`:''}</div>`:''}
-    <label>Naam</label><input class="rin" type="text" id="rname" value="${E(d.name)}" placeholder="bijv. lasagne van oma" style="margin-bottom:10px">
-    <label>Aantal porties</label><input class="rin" inputmode="decimal" id="rpor" value="${E(d.por)}">
-    <label style="margin-top:10px">Foto van het gerecht</label>
-    ${safeImg(d.img)?`<img class="rphoto" src="${d.img}" alt="" style="margin-bottom:8px"><div class="pbtn" style="margin:0 0 6px"><button id="rcam">📷 Nieuwe foto</button><button id="rlib">🖼 Kies foto</button><button id="rpx">Verwijder</button></div>`
-      :`<div class="rempty"><span>🍽️</span><p>Nog geen foto</p><div class="pbtn" style="margin:0"><button id="rcam">📷 Foto maken</button><button id="rlib">🖼 Kies foto</button></div></div>`}
-    <input type="file" id="rf1" accept="image/*" capture="environment" hidden><input type="file" id="rf2" accept="image/*" hidden>
-    <h2 style="margin:18px 0 2px">Ingrediënten</h2><p class="sub" style="margin-bottom:0">Voedingswaarde per 100 g of 100 ml, zoals op de verpakking. Scan een streepjescode, of typ een naam: bekende producten vul ik zelf in.</p>
-    <div id="rings">${d.ings.map(ingHTML).join('')}</div>
-    <button class="linkbtn" id="radd2">+ Ingrediënt</button>
-    <h2 style="margin:18px 0 6px">Bereiding</h2>
-    <div class="pbtn" style="margin:0 0 8px"><button id="rtcam">📷 Foto naar tekst</button><button id="rtlib">🖼 Kies foto</button></div>
+    const ttl=d.isNew?'Nieuw recept':'Recept bewerken';
+    openPage(`${pageHead({back:'Annuleer',txt:true,title:ttl,right:`<button class="dsave" id="rsave2">Bewaar</button>`})}
+    <h1 class="ptitle">${ttl}</h1>
+    ${d.fromScan?`<div class="rnote">Dit is een concept uit je foto. Controleer de namen, hoeveelheden en voedingswaarden.${d.raw?`<details><summary>Gelezen tekst bekijken</summary><pre>${E(d.raw)}</pre></details>`:''}</div>`:''}
+    <div class="card pad form"><label>Naam</label><input class="rin" type="text" id="rname" value="${E(d.name)}" placeholder="bijv. lasagne van oma">
+    <label>Aantal porties</label><input class="rin" inputmode="decimal" id="rpor" value="${E(d.por)}"></div>
+    <h2>Foto van het gerecht</h2><div class="card pad">
+    ${safeImg(d.img)?`<img class="rphoto" src="${d.img}" alt=""><div class="pbtn" style="margin:0"><button id="rcam">${ic('camera')}Nieuwe foto</button><button id="rlib">${ic('image')}Kies foto</button><button id="rpx" aria-label="Verwijder foto" style="flex:.5">${ic('trash')}</button></div>`
+      :`<div class="rempty"><div class="eic">${ic('image')}</div><p>Nog geen foto</p><div class="pbtn" style="margin:0"><button id="rcam">${ic('camera')}Foto maken</button><button id="rlib">${ic('image')}Kies foto</button></div></div>`}
+    <input type="file" id="rf1" accept="image/*" capture="environment" hidden><input type="file" id="rf2" accept="image/*" hidden></div>
+    <h2>Ingrediënten</h2><p class="hint">Voedingswaarde per 100 g of 100 ml, zoals op de verpakking. Scan een streepjescode, of typ een naam: bekende producten vul ik zelf in.</p>
+    <div class="card pad"><div id="rings">${d.ings.map(ingHTML).join('')}</div>
+    <div class="pbtn"><button id="radd2">${ic('plus')}Ingrediënt toevoegen</button></div></div>
+    <h2>Bereiding</h2><div class="card pad">
+    <div class="pbtn" style="margin:0 0 8px"><button id="rtcam">${ic('camera')}Foto naar tekst</button><button id="rtlib">${ic('image')}Kies foto</button></div>
     <input type="file" id="rtf1" accept="image/*" capture="environment" hidden><input type="file" id="rtf2" accept="image/*" hidden>
     <p class="sub" id="rtst" style="margin:0 4px 8px;font-size:13px"></p>
-    <div class="pbtn" style="margin:0 0 8px"><button id="rtadd">📎 Foto van de tekst bijvoegen</button></div>
+    <div class="pbtn" style="margin:0 0 10px"><button id="rtadd">${ic('clip')}Foto van de tekst bijvoegen</button></div>
     <input type="file" id="rtf3" accept="image/*" hidden>
     <div class="tthumbs" id="rtth">${(d.tpics||[]).filter(safeImg).map((s,i)=>`<div class="tth"><img src="${s}" data-view alt="Foto ${i+1}"><button data-tx="${i}" aria-label="Verwijder foto">✕</button></div>`).join('')}</div>
-    <textarea class="rin" id="rnotes" placeholder="Hoe maak je het? Schrijf de stappen op." style="height:170px;padding:12px;resize:vertical;line-height:1.45">${E(d.notes)}</textarea>
-    <h2 style="margin:18px 0 6px">Video</h2><input class="rin" type="url" inputmode="url" id="rvid" placeholder="Plak een link, bijvoorbeeld van YouTube" value="${E(d.video||'')}" autocapitalize="off" autocorrect="off">
-    <p class="sub" style="margin:6px 4px 0;font-size:12px">Een videobestand past niet in de app. Met een link open je de video in je browser.</p>
-    <p class="big" id="rtot" style="margin:14px 0 10px"></p>
-    <button class="btn" id="rsave">Opslaan</button>`);
+    <textarea class="rin" id="rnotes" placeholder="Hoe maak je het? Zet elke stap op een eigen regel, bijvoorbeeld 1. 2. 3." style="height:180px;padding:12px;resize:vertical;line-height:1.45">${E(d.notes)}</textarea></div>
+    <h2>Video</h2><div class="card pad"><input class="rin" type="url" inputmode="url" id="rvid" placeholder="Plak een link, bijvoorbeeld van YouTube" value="${E(d.video||'')}" autocapitalize="off" autocorrect="off">
+    <p class="sub" style="margin:8px 4px 0;font-size:12px">Een videobestand past niet in de app. Met een link open je de video in je browser.</p></div>
+    <p class="etot" id="rtot"></p>
+    <button class="btn" id="rsave">Opslaan</button>`,{tab:'recipes',keep:!first});
+    first=false;
+    leaveGuard=()=>!dirty()||confirm('Je wijzigingen zijn nog niet bewaard. Weggooien?');
+    $('rback').onclick=()=>{ if(!leaveGuard())return; leaveGuard=null; if(d.isNew||!recipes.some(r=>r.id===d.id)) showTab('recipes',{anim:'pop'}); else recipeView(d.id) };
+    $('rsave2').onclick=()=>save1();
     $('rname').oninput=()=>d.name=$('rname').value;
     $('rpor').oninput=()=>{d.por=$('rpor').value;tot()};
     $('rnotes').oninput=()=>d.notes=$('rnotes').value;
@@ -179,7 +233,7 @@ function recipeEdit(d){
     $('rtadd').onclick=()=>{ if((d.tpics||[]).length>=3){toast('Je kunt maximaal 3 foto\'s bijvoegen. Verwijder er eerst een.');return} $('rtf3').click() };
     $('rtf3').onchange=async()=>{const f=$('rtf3').files[0];if(!f)return;try{d.tpics=[...(d.tpics||[]),await recPhoto(f,1600,.62)];draw();$('rtth').scrollIntoView({block:'center'})}catch(e){toast('Deze foto kan ik niet lezen. Probeer een andere.')}};
     document.querySelectorAll('#rtth [data-tx]').forEach(b=>b.onclick=()=>{d.tpics.splice(+b.dataset.tx,1);draw()});
-    document.querySelectorAll('#sheet [data-view]').forEach(el=>el.onclick=()=>openViewer(el.getAttribute('src')));
+    document.querySelectorAll('#pg-detail [data-view]').forEach(el=>el.onclick=()=>openViewer(el.getAttribute('src')));
     $('rtcam').onclick=()=>$('rtf1').click(); $('rtlib').onclick=()=>$('rtf2').click();
     $('rtf1').onchange=()=>readText($('rtf1').files[0]); $('rtf2').onchange=()=>readText($('rtf2').files[0]);
     const pick=async f=>{if(!f)return;try{d.img=await recPhoto(f);draw()}catch(e){toast('Deze foto kan ik niet lezen. Probeer een andere.')}};
@@ -198,7 +252,7 @@ function recipeEdit(d){
   };
   const tot=()=>{
     const t=recTotals(d);
-    $('rtot').textContent='Per portie: '+Math.round(t.per.k)+' kcal';
+    $('rtot').innerHTML='<span>Per portie</span><b>'+Math.round(t.per.k)+' kcal</b>';
     d.ings.forEach((i,n)=>{const e=$('ik'+n);if(e)e.textContent=rn(i.g)&&rn(i.k)?Math.round(ingNut(i).k)+' kcal in deze hoeveelheid':''});
   };
   const autofill=n=>{
@@ -231,7 +285,7 @@ function recipeEdit(d){
     out.video=out.video?safeUrl(out.video):'';
     const x=recipes.findIndex(r=>r.id===out.id), old=x>=0?recipes[x]:null; if(x>=0) recipes[x]=out; else recipes.push(out);
     if(!saveRecipes()){ if(old) recipes[x]=old; else recipes.pop(); return }
-    recipeView(out.id);
+    leaveGuard=null; recipeView(out.id);
   };
   draw();
 }
@@ -315,14 +369,16 @@ async function ocrNlText(file,st){
   return String(r.data.text||'').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
 }
 function scanRecipeSheet(){
-  openSheet(`<button class="linkbtn" id="rsback" style="padding:0 0 6px">‹ Alle recepten</button><h3 style="text-transform:none">Recept inscannen</h3>
-  <p>Maak een foto van een recept uit een kookboek, tijdschrift of website. Ik lees de tekst en maak er een concept van dat je daarna kunt aanpassen. Het werkt het best met gedrukte tekst, goed licht en een rechte foto.</p>
-  <div class="pbtn" style="margin:0 0 12px"><button id="rscam">📷 Foto maken</button><button id="rslib">🖼 Kies foto</button></div>
+  openPage(`${pageHead({back:'Recepten',title:'Recept inscannen'})}
+  <h1 class="ptitle">Recept inscannen</h1>
+  <p class="pmeta">Maak een foto van een recept uit een kookboek, tijdschrift of website. Ik lees de tekst en maak er een concept van dat je daarna kunt aanpassen.</p>
+  <div class="card emptyst"><div class="eic">${ic('scan')}</div><b>Gedrukte tekst werkt het best</b><p>Zorg voor goed licht en houd je telefoon recht boven de bladzijde.</p>
+  <div class="pbtn"><button class="pri" id="rscam">${ic('camera')}Foto maken</button><button id="rslib">${ic('image')}Kies foto</button></div>
+  <p class="sub" id="rsstat" style="margin:14px 0 0"></p></div>
   <input type="file" id="rsf1" accept="image/*" capture="environment" hidden><input type="file" id="rsf2" accept="image/*" hidden>
-  <p class="sub" id="rsstat" style="margin:0"></p>
-  <p class="sub" style="margin-top:12px;font-size:12px">De foto blijft op je telefoon. De eerste keer laadt de app de Nederlandse taaldata (ongeveer 6 MB).</p>`);
+  <p class="note">De foto blijft op je telefoon. De eerste keer laadt de app de Nederlandse taaldata (ongeveer 6 MB).</p>`,{tab:'recipes'});
   const st=t=>{const e=$('rsstat');if(e)e.textContent=t};
-  $('rsback').onclick=recipesSheet; $('rscam').onclick=()=>$('rsf1').click(); $('rslib').onclick=()=>$('rsf2').click();
+  $('rback').onclick=()=>showTab('recipes',{anim:'pop'}); $('rscam').onclick=()=>$('rsf1').click(); $('rslib').onclick=()=>$('rsf2').click();
   const run=async f=>{
     if(!f) return;
     try{
