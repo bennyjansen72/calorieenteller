@@ -45,7 +45,7 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   assert((await ing(1).locator('[data-f=k]').inputValue())!=='','bekende ingredient wordt ingevuld');
   await ing(1).locator('[data-f=k]').fill('46');await ing(1).locator('[data-f=g]').fill('500');
   assert((await p.textContent('#rtot')).includes('276'),'276 kcal per portie');
-  await p.click('#rsave');assert(await p.isVisible('text=kcal per portie'));
+  await p.click('#rsave');await p.waitForSelector('text=kcal per portie');
   assert(await p.isVisible('#rback'),'recept is een scherm met terugknop');
   await p.click('#radd');
   assert(await p.isVisible('#list'),'na toevoegen terug op Vandaag');
@@ -53,11 +53,12 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   await send('twee porties pannenkoeken');
   const after=(await p.textContent('#total')).replace(/\D/g,'');
   assert.strictEqual(+after-+before,553,'twee porties getypt');
-  await p.reload();await p.click('#tab-recipes');assert(await p.isVisible('.rrow:has-text("Pannenkoeken")'),'recept bewaard');
+  await p.click('#undo');assert.strictEqual((await p.textContent('#total')).replace(/\D/g,''),before,'ongedaan maken');await send('twee porties pannenkoeken');
+  await p.reload();await p.click('#tab-recipes');assert(await p.isVisible('.rtile:has-text("Pannenkoeken")'),'recept bewaard als tegel');
   await p.reload();assert(await p.isVisible('#rq'),'tab blijft open na herladen');
   await p.fill('#rq','xyz');assert(await p.isVisible('text=Geen recept gevonden'),'zoeken zonder resultaat');
-  await p.fill('#rq','melk');assert(await p.isVisible('.rrow:has-text("Pannenkoeken")'),'zoeken op ingrediënt');await p.fill('#rq','');
-  await p.click('.rrow .rtx');await p.click('#rback');assert(await p.isVisible('#rq'),'terug naar de lijst');
+  await p.fill('#rq','melk');assert(await p.isVisible('.rtile:has-text("Pannenkoeken")'),'zoeken op ingrediënt');await p.fill('#rq','');
+  await p.click('.rtile .rtt');await p.click('#rback');assert(await p.isVisible('#rq'),'terug naar de lijst');
   await p.click('#tab-today');
   // dagverloop in eigen scherm
   await p.reload();
@@ -77,7 +78,7 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   await p.evaluate(()=>{recipes.push({id:'z',name:'Soep',por:'2',notes:'',ings:[{name:'bouillon',g:'400',k:'10',p:'1',c:'1',f:'0'}]});saveRecipes()});
   const t1=+(await p.textContent('#total')).replace(/\D/g,'');
   await p.click('#tab-recipes');
-  await p.click('.rrow[data-id=z] .rck');await p.click('.rrow:not([data-id=z]) .rck');
+  await p.click('.rtile[data-id=z] .rck');await p.click('.rtile:not([data-id=z]) .rck');
   assert((await p.textContent('#rall')).includes('2 recepten'),'twee recepten gekozen');
   await p.click('.rstep button[data-d=".5"] >> nth=0');
   await p.click('#rall');
@@ -90,14 +91,14 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   await p.fill('#rnotes','1. Schil de aardappels.\n2. Kook ze gaar.');
   await p.fill('#rvid','youtube.com/watch?v=abc');
   await p.fill('[data-f=name]','aardappel');await p.fill('[data-f=g]','500');await p.fill('[data-f=k]','80');
-  await p.click('#rsave');
-  assert(await p.isVisible('.rhero img'),'foto groot bovenaan het recept');
+  await p.click('#rsave');await p.waitForSelector('.rhero img');
+  assert(await p.evaluate(()=>recipes.find(r=>r.name==='Stamppot').img.startsWith('idb:')),'foto in de database, niet in het recept');
   assert(await p.isVisible('text=Schil de aardappels'),'bereiding zichtbaar');
   assert.strictEqual(await p.getAttribute('.vlink','href'),'https://youtube.com/watch?v=abc');
   await p.click('#tab-recipes');
-  assert(await p.isVisible('img.rth'),'miniatuur in lijst');
-  await p.evaluate(()=>{recipes[0].video='javascript:alert(1)';saveRecipes()});
-  await p.click('.rrow .rtx >> nth=0');assert(!(await p.isVisible('.vlink')),'onveilige link niet getoond');
+  assert(await p.isVisible('.rimg img'),'foto op de tegel');
+  const sid=await p.evaluate(()=>{const r=recipes.find(r=>r.name==='Stamppot');r.video='javascript:alert(1)';saveRecipes();return r.id});
+  await p.click(`.rtile[data-id="${sid}"] .rtt`);assert(!(await p.isVisible('.vlink')),'onveilige link niet getoond');
   // recept uit gelezen tekst omzetten naar een concept
   const dr=await p.evaluate(()=>{const d=parseRecipeText('Pannenkoeken met appel\nVoor 4 personen\nIngrediënten\n250 g bloem\n500 ml melk\n2 eieren\n2 tenen knoflook\nZout en peper\nBereiding\n1. Meng alles tot een glad beslag.');return {n:d.name,por:d.por,ings:d.ings.map(i=>[i.name,i.g]),notes:d.notes}});
   assert.strictEqual(dr.n,'Pannenkoeken met appel');assert.strictEqual(dr.por,'4');
@@ -108,8 +109,7 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   await p.click('#tab-recipes');await p.click('#rnew');await p.fill('#rname','Erwtensoep');
   await p.setInputFiles('#rtf3',{name:'t.png',mimeType:'image/png',buffer:png});await p.waitForSelector('#rtth .tth');
   await p.fill('[data-f=name]','erwten');await p.fill('[data-f=g]','300');await p.fill('[data-f=k]','80');
-  await p.click('#rsave');
-  assert(await p.isVisible('.tthumbs .tth img'),'foto bij bereiding zichtbaar');
+  await p.click('#rsave');await p.waitForSelector('.tthumbs .tth img');
   await p.click('.tthumbs .tth img');assert(await p.isVisible('.iview'),'foto schermvullend');
   await p.click('.iview img');assert(await p.evaluate(()=>document.querySelector('.iview').classList.contains('zoom')),'inzoomen');
   await p.click('.ix');assert(!(await p.isVisible('.iview')),'foto sluitbaar');
@@ -138,12 +138,12 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   await p.click('#shclear');assert(!(await p.isVisible('.srow')),'gehaald gewist');
   await p.fill('#shin','kaas');await p.click('#shgo');await p.click('[data-del]');assert(!(await p.isVisible('.srow')),'geschrapt');
   await p.evaluate(()=>{recipes=[{id:'a',name:'Pannenkoeken',por:'4',notes:'',ings:[{name:'bloem',g:'250',k:'350',p:'10',c:'73',f:'1'},{name:'melk',g:'500',k:'46',p:'3',c:'5',f:'2'}]},{id:'b',name:'Brood',por:'2',notes:'',ings:[{name:'bloem',g:'100',k:'350',p:'10',c:'73',f:'1'},{name:'zout',g:'',k:'0',p:'0',c:'0',f:'0'}]}];saveRecipes()});
-  await p.click('#tab-recipes');await p.click('.rrow[data-id=a] .rtx');
+  await p.click('#tab-recipes');await p.click('.rtile[data-id=a] .rtt');
   await p.click('#splus');assert((await p.textContent('#sn')).includes('5'),'boodschappen voor 5 porties');
   await p.click('#rshop1');
   assert((await p.textContent('.srow:has-text("bloem")')).includes('313'),'bloem geschaald naar 5 porties (312,5 naar 313)');
   assert(p.url().endsWith('#boodschappen'),'naar de tab Boodschappen');await p.click('#tab-recipes');
-  await p.click('.rrow[data-id=b] .rck');await p.click('#rshop');
+  await p.click('.rtile[data-id=b] .rck');await p.click('#rshop');
   const bl=await p.textContent('.srow:has-text("bloem")');
   assert(bl.includes('413'),'bloem opgeteld bij tweede recept: '+bl);
   assert((await p.textContent('.srow:has-text("melk")')).includes('ml'),'melk in ml');
@@ -153,11 +153,56 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   await p.click('#tab-recipes');await p.click('#rseg [data-s=meal]');assert(await p.isVisible('.mealrow:has-text("Mijn lunch")'),'maaltijden zichtbaar');
   await p.click('.mealrow .t');assert(await p.isVisible('#qok'),'maaltijd tikken vraagt hoeveelheid');await p.click('#sx');
   // bewerken: terug zonder bewaren vraagt om bevestiging
-  await p.click('#rseg [data-s=rec]');await p.click('.rrow[data-id=a] .rtx');await p.click('#redit');await p.fill('#rname','Pannenkoeken XL');
+  await p.click('#rseg [data-s=rec]');await p.click('.rtile[data-id=a] .rtt');await p.click('#redit');await p.fill('#rname','Pannenkoeken XL');
   let asked=false;p.once('dialog',d=>{asked=true;d.dismiss()});await p.click('#tab-today');
   assert(asked&&await p.isVisible('#rname'),'niet weg zonder bevestiging');
   p.once('dialog',d=>d.accept());await p.click('#rback');assert(await p.isVisible('#redit'),'na bevestigen terug naar het recept');
   assert.strictEqual(await p.evaluate(()=>recipes.find(r=>r.id==='a').name),'Pannenkoeken','niets bewaard');
+  // kookboek: favorieten, lijst of fotogrid, labels, porties omrekenen en kookmodus
+  await p.click('#rfav');assert(await p.evaluate(()=>recipes.find(r=>r.id==='a').fav===true),'favoriet bewaard');
+  assert(!(await p.isVisible('#undo')),'geen knop Ongedaan bij een gewone melding');
+  await p.click('#rback');assert(await p.isVisible('.rtile[data-id=a] .rfav'),'hartje op de tegel');
+  assert.strictEqual(await p.getAttribute('#rlist [data-id] >> nth=0','data-id'),'a','favorieten bovenaan');
+  await p.click('#rfil [data-f=fav]');assert.strictEqual(await p.locator('#rlist [data-id]').count(),1,'filter op favorieten');
+  await p.click('#rfil [data-f=all]');
+  await p.click('#rvtog');assert(await p.isVisible('.rrow[data-id=a]'),'wisselen naar lijst');
+  await p.reload();assert(await p.isVisible('.rrow[data-id=a]'),'lijst onthouden na herladen');
+  await p.click('#rvtog');assert(await p.isVisible('.rtile[data-id=a]'),'terug naar fotogrid');
+  await p.click('.rtile[data-id=b] .rtt');await p.click('#redit');await p.click('#rtags [data-t=Bakken]');
+  await p.fill('#rtagin','zondag');await p.press('#rtagin','Enter');
+  assert(await p.isVisible('#rtags [data-t=Zondag].on'),'eigen label toegevoegd');
+  await p.click('#rsave');await p.waitForSelector('.tagrow');
+  assert.strictEqual(await p.textContent('.tagrow'),'BakkenZondag','labels bij het recept');
+  await p.click('#rback');await p.click('#rfil [data-f="tag:Zondag"]');
+  assert.deepStrictEqual(await p.$$eval('#rlist [data-id]',e=>e.map(x=>x.dataset.id)),['b'],'filter op label');
+  await p.click('#rfil [data-f=all]');await p.fill('#rq','bakken');
+  assert.deepStrictEqual(await p.$$eval('#rlist [data-id]',e=>e.map(x=>x.dataset.id)),['b'],'zoeken op label');await p.fill('#rq','');
+  await p.evaluate(()=>{recipes.find(r=>r.id==='a').notes='1. Meng de bloem met de melk.\n2. Laat het beslag 10-15 minuten rusten.\n3. Bak de pannenkoeken.';saveRecipes();renderRecipes()});
+  await p.click('.rtile[data-id=a] .rtt');
+  const bloem=()=>p.textContent('#ingrows .ingr:has-text("bloem") .amt');
+  assert((await bloem()).includes('250'),'hoeveelheid voor 4 porties');
+  await p.click('#splus');assert((await bloem()).includes('313')&&await p.isVisible('#ingrows.scaled'),'porties omrekenen');
+  await p.click('#rcook');assert(await p.isVisible('.cook'),'kookmodus open');
+  assert((await p.textContent('#cbody')).includes('Stap 1 van 3'),'eerste stap');
+  await p.click('#cnext');assert(await p.isVisible('#cbody [data-s="900"]'),'kookwekker uit de tekst (10-15 minuten)');
+  await p.click('#cbody [data-s="900"]');assert(await p.isVisible('#ctimers .ctimer'),'kookwekker loopt');
+  await p.click('#cseg [data-v=ings]');assert((await p.textContent('#cbody')).includes('313'),'ingrediënten voor 5 porties in de kookmodus');
+  await p.click('.cing >> nth=0');assert(await p.isVisible('.cing.on'),'ingrediënt afvinken');
+  let warned=false;p.once('dialog',d=>{warned=true;d.dismiss()});await p.click('#cx');
+  assert(warned&&await p.isVisible('.cook'),'niet dicht met een lopende kookwekker');
+  await p.click('#ctimers [data-x]');await p.click('#cseg [data-v=steps]');await p.click('#cnext');await p.click('#cnext');
+  assert(!(await p.isVisible('.cook'))&&!(await p.evaluate(()=>document.body.classList.contains('cooking'))),'kookmodus klaar en dicht');
+  await p.click('#rcook');await p.keyboard.press('Escape');assert(!(await p.isVisible('.cook')),'sluiten met Escape');
+  // foto's: oude recepten verhuizen naar de database en komen terug in de back-up
+  const dataImg='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC';
+  await p.evaluate(s=>{const r=recipes.find(r=>r.id==='b');r.img=s;r.tpics=[s];save('cal.recipes',recipes)},dataImg);
+  await p.reload();await p.evaluate(()=>imgsReady);
+  const mig=await p.evaluate(()=>{const r=JSON.parse(localStorage.getItem('cal.recipes')).find(r=>r.id==='b');return [r.img.slice(0,4),r.tpics[0].slice(0,4)]});
+  assert.deepStrictEqual(mig,['idb:','idb:'],'oude foto verhuisd naar de database');
+  await p.click('#tab-recipes');assert.strictEqual(await p.getAttribute('.rtile[data-id=b] .rimg img','src'),dataImg,'verhuisde foto zichtbaar');
+  assert.strictEqual(await p.evaluate(()=>inlineImgs(recipes).find(r=>r.id==='b').img),dataImg,'foto weer in de back-up');
+  await p.evaluate(async()=>{const r=recipes.find(r=>r.id==='b');delete r.img;r.tpics=[];saveRecipes()});
+  await p.reload();assert.strictEqual(await p.evaluate(async()=>{await imgsReady;return IMG.size}),0,'losse foto\'s opgeruimd');
   // Vandaag: ring met dagdoel, maaltijden per moment en de plusknop
   await p.click('#tab-today');
   await p.evaluate(()=>{prof.goal=5000;save('cal.prof',prof);render()});

@@ -1,4 +1,4 @@
-const APP_VERSION='3.1';
+const APP_VERSION='3.2';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -31,6 +31,12 @@ const ICONS={
   apple:'<path d="M12 7.5c-1.4-1-3-1.3-4.4-.8C5 7.6 4 10.5 4.8 13.8c.8 3.4 3 6.7 5.2 6.7.8 0 1.3-.4 2-.4s1.2.4 2 .4c2.2 0 4.4-3.3 5.2-6.7.8-3.3-.2-6.2-2.8-7.1-1.4-.5-3-.2-4.4.8zM12 7.5c0-2 1-3.5 3-4"/>',
   steps:'<path d="M8.5 3.5c1.6 0 2.5 1.8 2.5 4s-.7 4-2.5 4S6 9.7 6 7.5s1-4 2.5-4zM6.5 14.5h4l-.3 2.3a1.9 1.9 0 0 1-3.8-.2zM15.5 6.5c1.6 0 2.5 1.8 2.5 4s-.7 4-2.5 4-2.5-1.8-2.5-4 1-4 2.5-4zM13.5 17.5h4l-.3 2.3a1.9 1.9 0 0 1-3.8-.2z"/>',
   barcode:'<path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H8M16 4h1.5A2.5 2.5 0 0 1 20 6.5V8M20 16v1.5a2.5 2.5 0 0 1-2.5 2.5H16M8 20H6.5A2.5 2.5 0 0 1 4 17.5V16M8 8.5v7M11 8.5v7M14 8.5v7M16.5 8.5v7"/>',
+  heart:'<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/>',
+  grid:'<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+  list:'<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle class="fill" cx="5" cy="6.5" r="1.2"/><circle class="fill" cx="5" cy="12" r="1.2"/><circle class="fill" cx="5" cy="17.5" r="1.2"/>',
+  pot:'<path d="M4 11h16v5.5a3.5 3.5 0 0 1-3.5 3.5h-9A3.5 3.5 0 0 1 4 16.5zM2.5 11h19M8.5 7.5c-.7-.9.7-1.6 0-2.8M12 7.5c-.7-.9.7-1.6 0-2.8M15.5 7.5c-.7-.9.7-1.6 0-2.8"/>',
+  timer:'<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.6M9.5 3h5"/>',
+  tag:'<path d="M3.5 12.2V5A1.5 1.5 0 0 1 5 3.5h7.2a1.5 1.5 0 0 1 1 .4l7.3 7.3a1.5 1.5 0 0 1 0 2.1l-7.2 7.2a1.5 1.5 0 0 1-2.1 0l-7.3-7.3a1.5 1.5 0 0 1-.4-1z"/><circle cx="8.5" cy="8.5" r="1.4"/>',
   flame:'<path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.4 2.5-5.6 3.6-8.3.4 1.6 1.3 2.6 2.4 3.1C11.6 6.5 13 4.4 15 3c.2 2.8 1.6 4.4 2.6 6 .9 1.5 1.4 3 1.4 4.6C19 18 16 21 12 21z"/>'
 };
 const ic=(n,c)=>'<svg class="i'+(c?' '+c:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[n]||'')+'</svg>';
@@ -118,7 +124,7 @@ function macros(kcal,cat,name){
   return {p:+(kcal*pc[0]/100/4).toFixed(1),c:+(kcal*pc[1]/100/4).toFixed(1),f:+(kcal*pc[2]/100/9).toFixed(1)};
 }
 // ---------- adding ----------
-let lastAdded=[];
+let undoFn=null;
 function stamp(){ const d=new Date(day); const n=new Date(); if(dkey(d)===dkey(n)) return n.getTime(); d.setHours(12,0,0,0); return d.getTime(); }
 const WN={een:1,twee:2,drie:3,vier:4,vijf:5,zes:6,zeven:7,acht:8,negen:9,tien:10,elf:11,twaalf:12};
 function atTime(h,m){const d=new Date(day);d.setHours(h,m,0,0);return d.getTime()}
@@ -166,9 +172,9 @@ function setMoment(k){
 function addItems(items,tm,img){
   const t=tm||stamp(), ids=[];
   items.forEach((it,i)=>{const e={id:Date.now()+i+Math.random(),d:dkey(day),t:t+i,name:it.name,amt:it.amt,kcal:it.kcal,sc:it.sc,cat:it.cat,count:it.count??null,unit:it.unit??null,per:it.per??null,liq:it.liq??null};const mm=it.m||(it.m100&&it.k100>=0?(it.k100>0?{p:+(it.m100[0]*it.kcal/it.k100).toFixed(1),c:+(it.m100[1]*it.kcal/it.k100).toFixed(1),f:+(it.m100[2]*it.kcal/it.k100).toFixed(1)}:{p:0,c:0,f:0}):macros(it.kcal,it.cat,it.name));if(mm)e.m=mm;if(img)e.img=img;if(addMoment)e.mo=addMoment;entries.push(e);ids.push(e.id)});
-  save('cal.entries',entries); lastAdded=ids; if(addMoment)setMoment(null); render();
+  save('cal.entries',entries); if(addMoment)setMoment(null); render();
   const k=items.reduce((a,b)=>a+b.kcal,0), hm=new Date(t).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
-  toast(items.map(i=>i.name).join(', ')+' · '+k+' kcal · '+hm);
+  toast(items.map(i=>i.name).join(', ')+' · '+k+' kcal · '+hm,()=>{entries=entries.filter(e=>!ids.includes(e.id));save('cal.entries',entries);render()});
 }
 let pending=null;
 const SPORT_KW=[['hardlopen',/hardlop|hardgelopen|gerend|rennen|gerend|joggen|gejogd|running/],['surfen',/surf|gesurfd|golfsurf/],['wingfoilen',/wingfoil|wing foil|wing/],['roeien',/roei|geroeid|rower/],['kracht',/kracht|gym|fitness|gewicht|trainen|getraind|sporten|gesport/]];
@@ -268,8 +274,9 @@ $('sheetbg').onclick=e=>{if(e.target===$('sheetbg')){closeSheet();if(pending){pe
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();pending=null;if($('scan').classList.contains('show'))scanStop()}});
 // ---------- toast ----------
 let tt;
-function toast(msg){ $('toasttxt').textContent=msg; $('toast').classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>$('toast').classList.remove('show'),9000); }
-$('undo').onclick=()=>{entries=entries.filter(e=>!lastAdded.includes(e.id));lastAdded=[];save('cal.entries',entries);render();$('toast').classList.remove('show')};
+// melding onderin; alleen met undo erbij staat er een knop Ongedaan
+function toast(msg,undo){ $('toasttxt').textContent=msg; undoFn=undo||null; $('undo').hidden=!undoFn; $('toast').classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>{$('toast').classList.remove('show');undoFn=null},undoFn?9000:4500); }
+$('undo').onclick=()=>{const f=undoFn;undoFn=null;$('toast').classList.remove('show');if(f)f()};
 
 // ---------- render ----------
 const hm=t=>new Date(t).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
@@ -668,7 +675,7 @@ const burn=(type,min,lvl)=>Math.round((SPORTS[type].met[lvl]-1)*weight()*min/60)
 function addWorkout({type,min,lvl,t,kcal,d,x}){
   const w={id:Date.now()+Math.random(),d:d||dkey(day),x:x||null,t:t||stamp(),type,min,lvl,kcal:kcal??burn(type,min,lvl)};
   workouts.push(w);save('cal.workouts',workouts);render();
-  toast(SPORTS[type].icon+' '+SPORTS[type].label+' · '+min+' min · −'+w.kcal+' kcal');
+  toast(SPORTS[type].icon+' '+SPORTS[type].label+' · '+min+' min · −'+w.kcal+' kcal',()=>{workouts=workouts.filter(x=>x.id!==w.id);save('cal.workouts',workouts);render()});
 }
 function workoutSheet(w){
   const isNew=!w; let type=w?w.type:'hardlopen', lvl=w?w.lvl:1, manual=!!w&&w.kcal!==burn(w.type,w.min,w.lvl);
@@ -851,6 +858,7 @@ const KEYS=['entries','custom','workouts','plans','codes','prof','meals','last',
 async function exportData(){
   const data={app:'calorieenteller',version:APP_VERSION,at:new Date().toISOString()};
   KEYS.forEach(k=>data[k]=load('cal.'+k,null));
+  if(typeof inlineImgs==='function'){ await imgsReady; data.recipes=inlineImgs(data.recipes) } // foto's uit de database mee in het bestand
   const blob=new Blob([JSON.stringify(data)],{type:'application/json'}), name='calorieenteller-backup-'+dkey(new Date())+'.json';
   const file=new File([blob],name,{type:'application/json'});
   try{ if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Back-up calorieënteller'});localStorage.setItem('cal.lastbackup',Date.now());return true} }catch(e){ if(e.name==='AbortError')return false }
@@ -861,7 +869,8 @@ function importData(file){
   const r=new FileReader();
   r.onload=()=>{try{const d=JSON.parse(r.result);if(d.app!=='calorieenteller')throw 0;
     if(!confirm('Je huidige gegevens op deze telefoon worden vervangen door de back-up. Doorgaan?'))return;
-    KEYS.forEach(k=>{if(d[k]!=null)localStorage.setItem('cal.'+k,JSON.stringify(d[k]))});location.reload()}catch(e){toast('Dit is geen geldige back-up van deze app.')}};
+    (async()=>{ if(d.recipes&&typeof storeAllImgs==='function') d.recipes=await storeAllImgs(d.recipes); // foto's eerst naar de database
+      KEYS.forEach(k=>{if(d[k]!=null)localStorage.setItem('cal.'+k,JSON.stringify(d[k]))});location.reload() })().catch(()=>toast('Terugzetten lukt niet: de opslag is vol.'))}catch(e){toast('Dit is geen geldige back-up van deze app.')}};
   r.readAsText(file);
 }
 async function diagSheet(){
