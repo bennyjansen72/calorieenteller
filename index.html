@@ -24,9 +24,19 @@
       <div><small id="daydate"></small><h1 id="dayname">Vandaag</h1></div>
       <div class="acts"><button class="ib" id="prev" aria-label="Vorige dag"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button class="ib" id="next" aria-label="Volgende dag"><svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
     </header>
-    <div class="hero"><div class="n" id="total">0</div><div class="u">calorieën</div>
+    <div class="hero">
+      <div class="htop">
+        <div class="ringw"><svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle class="trk" cx="60" cy="60" r="52"/><circle class="prg" id="ringprg" cx="60" cy="60" r="52"/></svg>
+          <div class="rc"><b id="ringn">0</b><span id="ringl">kcal gegeten</span></div></div>
+        <div class="hstats">
+          <div><span>Gegeten</span><b><span id="total">0</span> <small>kcal</small></b></div>
+          <div id="hgoal"><span id="goallab">Verbruik</span><b><span id="goaln">0</span> <small>kcal</small></b></div>
+          <div id="hsport"><span>Sport en stappen</span><b><span id="sportn">0</span> <small>kcal</small></b></div>
+        </div>
+      </div>
+      <div class="macrorow" id="macrorow"></div>
       <div class="pills"><button class="rest" id="rest"></button><button class="rest" id="weekbtn"><svg class="i" viewBox="0 0 24 24"><path d="M6 19v-7M12 19V6M18 19v-4"/></svg>Week</button></div>
-      <div class="macrorow" id="macrorow"></div></div>
+    </div>
     <div id="planner"></div>
     <div id="list"></div>
     <div id="balance" class="fold"></div>
@@ -49,9 +59,8 @@
 
 <div class="bottombar" id="bottombar">
   <div class="dock" id="dock"><div class="in">
-    <button class="scanbtn" id="photobtn" aria-label="Foto of omschrijving"><svg class="i" viewBox="0 0 24 24"><path d="M3.5 8.5A2.5 2.5 0 0 1 6 6h1.8l1.6-2h5.2l1.6 2H18a2.5 2.5 0 0 1 2.5 2.5v9A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
-    <button class="scanbtn" id="scanbtn" aria-label="Scan streepjescode"><svg class="i" viewBox="0 0 24 24"><path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H8M16 4h1.5A2.5 2.5 0 0 1 20 6.5V8M20 16v1.5a2.5 2.5 0 0 1-2.5 2.5H16M8 20H6.5A2.5 2.5 0 0 1 4 17.5V16M8 8.5v7M11 8.5v7M14 8.5v7M16.5 8.5v7"/></svg></button>
-    <input id="txt" placeholder="Wat heb je gegeten?" enterkeyhint="send" autocomplete="off" autocapitalize="off">
+    <button class="scanbtn addbtn" id="addbtn" aria-label="Toevoegen: streepjescode, foto, recept, sport"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <div class="field"><button class="motag" id="motag" hidden></button><input id="txt" placeholder="Wat heb je gegeten?" enterkeyhint="send" autocomplete="off" autocapitalize="off"></div>
     <button class="send" id="send" aria-label="Toevoegen"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
     <button class="mic" id="mic" aria-label="Spreek in"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
   </div></div>
