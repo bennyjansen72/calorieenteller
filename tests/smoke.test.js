@@ -30,7 +30,7 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   await p.click('#gear');await p.click('#m5');assert(await p.isVisible('text=Controleer mijn telefoon'));await p.click('#sx');
   await p.click('#gear');assert(await p.isVisible('text=Back-up maken'));await p.click('#sx');
   // recepten
-  await p.click('#gear');await p.click('#m2r');await p.click('#rnew');
+  await p.click('#tilerec');await p.click('#rnew');
   await p.fill('#rname','Pannenkoeken');await p.fill('#rpor','4');
   const ing=n=>p.locator('#rings .ing').nth(n);
   await ing(0).locator('[data-f=name]').fill('Bloem');await ing(0).locator('[data-f=g]').fill('250');
@@ -47,7 +47,7 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   await send('twee porties pannenkoeken');
   const after=(await p.textContent('#total')).replace(/\D/g,'');
   assert.strictEqual(+after-+before,553,'twee porties getypt');
-  await p.reload();await p.click('#gear');await p.click('#m2r');assert(await p.isVisible('text=Pannenkoeken'),'recept bewaard');
+  await p.reload();await p.click('#tilerec');assert(await p.isVisible('text=Pannenkoeken'),'recept bewaard');
   // dagverloop in eigen scherm
   await p.reload();
   assert(!(await p.isVisible('.row.tl')),'dagverloop niet meer op startscherm');
@@ -65,14 +65,14 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   // meerdere recepten in een keer
   await p.evaluate(()=>{recipes.push({id:'z',name:'Soep',por:'2',notes:'',ings:[{name:'bouillon',g:'400',k:'10',p:'1',c:'1',f:'0'}]});saveRecipes()});
   const t1=+(await p.textContent('#total')).replace(/\D/g,'');
-  await p.click('#gear');await p.click('#m2r');
+  await p.click('#tilerec');
   await p.click('.rrow[data-id=z]');await p.click('.rrow:not([data-id=z]) .rtx');
   assert((await p.textContent('#rall')).includes('2 recepten'),'twee recepten gekozen');
   await p.click('.rstep button[data-d=".5"] >> nth=0');
   await p.click('#rall');
   assert(+(await p.textContent('#total')).replace(/\D/g,'')>t1,'beide recepten toegevoegd');
   // foto, bereiding en video bij een recept
-  await p.click('#gear');await p.click('#m2r');await p.click('#rnew');
+  await p.click('#tilerec');await p.click('#rnew');
   await p.fill('#rname','Stamppot');
   await p.setInputFiles('#rf2',{name:'x.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC','base64')});
   await p.waitForSelector('.rphoto');
@@ -83,7 +83,7 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   assert(await p.isVisible('.rphoto'),'foto zichtbaar');
   assert(await p.isVisible('text=Schil de aardappels'),'bereiding zichtbaar');
   assert.strictEqual(await p.getAttribute('.vlink','href'),'https://youtube.com/watch?v=abc');
-  await p.reload();await p.click('#gear');await p.click('#m2r');
+  await p.reload();await p.click('#tilerec');
   assert(await p.isVisible('.rth'),'miniatuur in lijst');
   await p.evaluate(()=>{recipes[0].video='javascript:alert(1)';saveRecipes()});
   await p.click('.rview >> nth=0');assert(!(await p.isVisible('.vlink')),'onveilige link niet getoond');

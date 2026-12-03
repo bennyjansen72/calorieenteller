@@ -1,4 +1,4 @@
-const APP_VERSION='2.3';
+const APP_VERSION='2.4';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -233,8 +233,13 @@ let fold=load('cal.fold',{analysis:true});
 function applyFold(){['balance','sport','analysis'].forEach(id=>$(id).classList.toggle('closed',!!fold[id]))}
 ['balance','sport','analysis'].forEach(id=>$(id).addEventListener('click',e=>{if(!e.target.closest('h2'))return;fold[id]=!fold[id];save('cal.fold',fold);applyFold()}));
 let logRows=[], logReturn=false;
+function renderTiles(){
+  const r=typeof recipes!=='undefined'?recipes.length:0, m=Object.keys(meals).length, t=(n,w)=>n?n+' '+(n===1?w[0]:w[1]):'nog geen';
+  $('tilerecn').textContent=t(r,['recept','recepten']); $('tilemealn').textContent=t(m,['maaltijd','maaltijden']);
+}
+$('tilerec').onclick=()=>recipesSheet(); $('tilemeal').onclick=()=>mealsSheet();
 function render(){
-  typeChips();
+  typeChips(); renderTiles();
   const k=dkey(day), today=dkey(new Date()), list=entries.filter(e=>e.d===k).sort((a,b)=>a.t-b.t);
   const ws=workouts.filter(w=>w.d===k), plan=plans[k];
   const total=list.reduce((a,e)=>a+e.kcal,0);
@@ -766,9 +771,6 @@ function importData(file){
 function menuSheet(){
   const lb=+localStorage.getItem('cal.lastbackup')||0;
   openSheet(`<h3 style="text-transform:none">Menu</h3>
-  <h2 class="mh">Eten</h2><div class="mgroup">
-  <button class="mitem" id="m2r"><span class="mi">📖</span>Mijn recepten<span class="ch">›</span></button>
-  <button class="mitem" id="m2"><span class="mi">🍽️</span>Mijn maaltijden<span class="ch">›</span></button></div>
   <h2 class="mh">Ik</h2><div class="mgroup">
   <button class="mitem" id="m1"><span class="mi">👤</span>Mijn gegevens<span class="ch">›</span></button></div>
   <h2 class="mh">Bewaren</h2><div class="mgroup">
@@ -778,7 +780,7 @@ function menuSheet(){
   <p class="sub" style="margin:-6px 6px 14px">${lb?'Laatste back-up: '+new Date(lb).toLocaleDateString('nl-NL',{day:'numeric',month:'long'}):'Je hebt nog geen back-up gemaakt.'}</p>
   <div class="mgroup"><button class="mitem" id="m5"><span class="mi">🩺</span>Controleer mijn telefoon<span class="ch">›</span></button></div>
   <p class="sub" style="text-align:center;margin:10px 0 0">Versie ${APP_VERSION}</p>`);
-  $('m1').onclick=profileSheet; $('m2r').onclick=recipesSheet; $('m2').onclick=mealsSheet; $('m5').onclick=diagSheet;
+  $('m1').onclick=profileSheet; $('m5').onclick=diagSheet;
   $('m3').onclick=async()=>{if(await exportData()){toast('Back-up gemaakt. Bewaar het bestand veilig, bijvoorbeeld in iCloud Drive.');closeSheet()}};
   $('m4').onclick=()=>$('m4f').click(); $('m4f').onchange=()=>{if($('m4f').files[0])importData($('m4f').files[0])};
 }
@@ -786,7 +788,7 @@ function mealsSheet(){
   const ks=Object.keys(meals);
   openSheet(`<h3 style="text-transform:none">Mijn maaltijden</h3><p>Een maaltijd bewaar je bij het invoeren van twee of meer producten. Daarna typ of zeg je alleen de naam.</p>
   ${ks.length?ks.map(k=>`<div class="mrow"><div class="h"><span>${esc(meals[k].label)}</span><span><button class="linkbtn" data-k="${esc(k)}" style="color:var(--s);padding:0">Verwijder</button></span></div><span class="sub" style="margin:0">${meals[k].items.map(i=>esc(i.name)+' '+i.grams+(i.liq?' ml':' g')).join(', ')}</span></div>`).join(''):'<p class="sub">Nog geen eigen maaltijden.</p>'}`);
-  document.querySelectorAll('#sheet [data-k]').forEach(b=>b.onclick=()=>{delete meals[b.dataset.k];save('cal.meals',meals);mealsSheet()});
+  document.querySelectorAll('#sheet [data-k]').forEach(b=>b.onclick=()=>{delete meals[b.dataset.k];save('cal.meals',meals);renderTiles();mealsSheet()});
 }
 async function diagSheet(){
   const ok=(b,t,f)=>`<div class="tip"><em>${b?'✅':'⚠️'}</em><div>${b?t:f}</div></div>`;
