@@ -130,7 +130,7 @@ function prepSteps(t){
   const L=String(t||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean), num=/^(?:stap\s*)?\d{1,2}\s*[.):-]\s*/i;
   if(!L.length) return [];
   if(L.filter(l=>num.test(l)).length>=Math.ceil(L.length*.6)){const st=[];L.forEach(l=>{if(num.test(l)||!st.length)st.push(l.replace(num,''));else st[st.length-1]+=' '+l});return st}
-  if(L.length===1&&L[0].length>180) return L[0].split(/(?<=[.!?])\s+(?=[A-ZÀ-Ý])/).filter(Boolean);
+  if(L.length===1&&L[0].length>180) return L[0].replace(/([.!?])\s+(?=[A-ZÀ-Ý])/g,'$1\n').split('\n').filter(Boolean); // geen lookbehind: die kent Safari pas sinds iOS 16.4
   return L;
 }
 function recipeView(id,eat){
