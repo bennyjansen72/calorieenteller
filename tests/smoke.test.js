@@ -71,6 +71,22 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   await p.click('.rstep button[data-d=".5"] >> nth=0');
   await p.click('#rall');
   assert(+(await p.textContent('#total')).replace(/\D/g,'')>t1,'beide recepten toegevoegd');
+  // foto, bereiding en video bij een recept
+  await p.click('#gear');await p.click('#m2r');await p.click('#rnew');
+  await p.fill('#rname','Stamppot');
+  await p.setInputFiles('#rf2',{name:'x.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC','base64')});
+  await p.waitForSelector('.rphoto');
+  await p.fill('#rnotes','1. Schil de aardappels.\n2. Kook ze gaar.');
+  await p.fill('#rvid','youtube.com/watch?v=abc');
+  await p.fill('[data-f=name]','aardappel');await p.fill('[data-f=g]','500');await p.fill('[data-f=k]','80');
+  await p.click('#rsave');
+  assert(await p.isVisible('.rphoto'),'foto zichtbaar');
+  assert(await p.isVisible('text=Schil de aardappels'),'bereiding zichtbaar');
+  assert.strictEqual(await p.getAttribute('.vlink','href'),'https://youtube.com/watch?v=abc');
+  await p.reload();await p.click('#gear');await p.click('#m2r');
+  assert(await p.isVisible('.rth'),'miniatuur in lijst');
+  await p.evaluate(()=>{recipes[0].video='javascript:alert(1)';saveRecipes()});
+  await p.click('.rview >> nth=0');assert(!(await p.isVisible('.vlink')),'onveilige link niet getoond');
   assert.deepStrictEqual(errs,[]);
   console.log('Alle controles geslaagd');
   await b.close();srv.close();

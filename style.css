@@ -181,3 +181,11 @@ button{font-family:inherit}
 .rstep b{min-width:84px;text-align:center;font-size:14px}
 .stk{position:sticky;bottom:calc(-1 * (env(safe-area-inset-bottom) + 20px));margin:12px -20px calc(-1 * (env(safe-area-inset-bottom) + 20px));padding:12px 20px calc(12px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--ln)}
 .logcard .ico::after{display:none}
+
+/* foto en video bij recepten */
+.rphoto{display:block;width:100%;max-height:240px;object-fit:cover;border-radius:18px;margin:4px 0 12px}
+.rth{flex:none;width:48px;height:48px;border-radius:12px;object-fit:cover}
+.rempty{border:2px dashed var(--ln);border-radius:18px;padding:16px;text-align:center;margin-bottom:6px}
+.rempty span{font-size:34px}.rempty p{margin:2px 0 10px !important}
+.vlink{display:block;text-align:center;text-decoration:none;line-height:52px;height:52px;margin:16px 0 0;background:var(--in);color:var(--tx);box-shadow:none}
+.rrow .h span:first-child{text-transform:none}

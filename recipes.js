@@ -5,7 +5,16 @@ const rn=v=>{const n=parseFloat(String(v==null?'':v).replace(',','.'));return is
 const r1=n=>String(Math.round(n*10)/10).replace('.',',');
 const E=v=>esc(String(v==null?'':v));
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const saveRecipes=()=>save('cal.recipes',recipes);
+const saveRecipes=()=>{try{save('cal.recipes',recipes);return true}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol. Maak een back-up en verwijder een foto.');return false}};
+// foto's worden verkleind en als tekst bewaard; video's zijn een link (een videobestand past niet in de opslag van de app)
+const safeImg=s=>typeof s==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(s)?s:'';
+function safeUrl(u){try{const x=new URL(/^https?:\/\//i.test(String(u).trim())?String(u).trim():'https://'+String(u).trim());return /^https?:$/.test(x.protocol)&&x.hostname.includes('.')?x.href:''}catch(e){return ''}}
+async function recPhoto(file){
+  const bmp=await createImageBitmap(file), sc=Math.min(1,900/Math.max(bmp.width,bmp.height));
+  const c=document.createElement('canvas'); c.width=Math.round(bmp.width*sc); c.height=Math.round(bmp.height*sc);
+  c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',.72);
+}
 
 function ingNut(i){const f=rn(i.g)/100;return {k:rn(i.k)*f,p:rn(i.p)*f,c:rn(i.c)*f,f:rn(i.f)*f}}
 function recTotals(r){
@@ -42,7 +51,7 @@ function recipesSheet(){
   <div class="stk" id="rbar" hidden><button class="btn" id="rall"></button></div>`);
   const draw=()=>{
     $('rlist').innerHTML=rs.map(r=>{const t=recTotals(r),n=rsel[r.id];
-      return `<div class="mrow rrow${n?' on':''}" data-id="${r.id}"><span class="rck">${n?'✓':''}</span><div class="rtx"><div class="h"><span>${esc(r.name)}</span><span>${Math.round(t.per.k)} kcal</span></div><span class="sub" style="margin:0">per portie · ${t.n} ${t.n===1?'portie':'porties'}</span>
+      return `<div class="mrow rrow${n?' on':''}" data-id="${r.id}"><span class="rck">${n?'✓':''}</span>${safeImg(r.img)?`<img class="rth" src="${r.img}" alt="">`:''}<div class="rtx"><div class="h"><span>${esc(r.name)}</span><span>${Math.round(t.per.k)} kcal</span></div><span class="sub" style="margin:0">per portie · ${t.n} ${t.n===1?'portie':'porties'}</span>
       ${n?`<div class="rstep"><button data-d="-.5" data-id="${r.id}">−</button><b>${fmtP(n)}</b><button data-d=".5" data-id="${r.id}">+</button></div>`:''}</div><button class="linkbtn rview" data-id="${r.id}" aria-label="Open recept">›</button></div>`}).join('');
     const sel=rs.filter(r=>rsel[r.id]), kc=sel.reduce((a,r)=>a+recTotals(r).per.k*rsel[r.id],0);
     $('rbar').hidden=!sel.length;
@@ -66,7 +75,8 @@ function recipeView(id,eat){
   const r=recipes.find(x=>x.id===id); if(!r) return recipesSheet();
   eat=eat||1;
   const t=recTotals(r), fmt=n=>String(n).replace('.',',');
-  openSheet(`<button class="linkbtn" id="rback" style="padding:0 0 6px">‹ Alle recepten</button><h3 style="text-transform:none">${esc(r.name)}</h3><p>${t.n} ${t.n===1?'portie':'porties'}</p>
+  const vu=safeUrl(r.video);
+  openSheet(`<button class="linkbtn" id="rback" style="padding:0 0 6px">‹ Alle recepten</button>${safeImg(r.img)?`<img class="rphoto" src="${r.img}" alt="${esc(r.name)}">`:''}<h3 style="text-transform:none">${esc(r.name)}</h3><p>${t.n} ${t.n===1?'portie':'porties'}</p>
   <p class="big" style="font-size:34px;margin:0;color:var(--tx)">${Math.round(t.per.k)} <small style="font-size:16px;font-weight:500;color:var(--mu)">kcal per portie</small></p>
   <p class="sub" style="margin:2px 0 12px">${macroLine(t.per)}</p>
   <p class="sub">Hele recept: ${Math.round(t.total.k)} kcal · ${macroLine(t.total)}</p>
@@ -74,7 +84,8 @@ function recipeView(id,eat){
   <button class="btn" id="radd"></button>
   <h2 style="margin:18px 0 4px">Ingrediënten</h2>
   ${(r.ings||[]).map(i=>`<div class="mrow"><div class="h"><span>${esc(i.name)||'(zonder naam)'}</span><span>${Math.round(ingNut(i).k)} kcal</span></div><span class="sub" style="margin:0">${r1(rn(i.g))} g of ml</span></div>`).join('')}
-  ${r.notes?`<h2 style="margin:18px 0 4px">Bereiding</h2><p style="white-space:pre-wrap;color:var(--tx)">${esc(r.notes)}</p>`:''}
+  ${r.notes?`<h2 style="margin:18px 0 4px">Bereiding</h2><p style="white-space:pre-wrap;color:var(--tx);font-size:16px;line-height:1.5">${esc(r.notes)}</p>`:''}
+  ${vu?`<a class="btn vlink" href="${esc(vu)}" target="_blank" rel="noopener">▶ Bekijk video</a>`:''}
   <div class="pbtn"><button id="redit">Bewerken</button><button id="rdup">Dupliceren</button></div>
   <button class="btn del" id="rdel">Verwijderen</button>`);
   const upd=()=>{$('reat').textContent=fmt(eat)+(eat===1?' portie':' porties');$('radd').textContent='Voeg '+Math.round(t.per.k*eat)+' kcal toe aan het dagboek'};
@@ -124,15 +135,26 @@ function recipeEdit(d){
     openSheet(`<h3 style="text-transform:none">${d.isNew?'Nieuw recept':'Recept bewerken'}</h3>
     <label>Naam</label><input class="rin" type="text" id="rname" value="${E(d.name)}" placeholder="bijv. lasagne van oma" style="margin-bottom:10px">
     <label>Aantal porties</label><input class="rin" inputmode="decimal" id="rpor" value="${E(d.por)}">
+    <label style="margin-top:10px">Foto van het gerecht</label>
+    ${safeImg(d.img)?`<img class="rphoto" src="${d.img}" alt="" style="margin-bottom:8px"><div class="pbtn" style="margin:0 0 6px"><button id="rcam">📷 Nieuwe foto</button><button id="rlib">🖼 Kies foto</button><button id="rpx">Verwijder</button></div>`
+      :`<div class="rempty"><span>🍽️</span><p>Nog geen foto</p><div class="pbtn" style="margin:0"><button id="rcam">📷 Foto maken</button><button id="rlib">🖼 Kies foto</button></div></div>`}
+    <input type="file" id="rf1" accept="image/*" capture="environment" hidden><input type="file" id="rf2" accept="image/*" hidden>
     <h2 style="margin:18px 0 2px">Ingrediënten</h2><p class="sub" style="margin-bottom:0">Voedingswaarde per 100 g of 100 ml, zoals op de verpakking. Scan een streepjescode, of typ een naam: bekende producten vul ik zelf in.</p>
     <div id="rings">${d.ings.map(ingHTML).join('')}</div>
     <button class="linkbtn" id="radd2">+ Ingrediënt</button>
-    <label style="margin-top:10px">Bereiding of notities</label><textarea class="rin" id="rnotes" style="height:90px;padding:10px 12px;resize:vertical">${E(d.notes)}</textarea>
+    <h2 style="margin:18px 0 6px">Bereiding</h2><textarea class="rin" id="rnotes" placeholder="Hoe maak je het? Schrijf de stappen op." style="height:170px;padding:12px;resize:vertical;line-height:1.45">${E(d.notes)}</textarea>
+    <h2 style="margin:18px 0 6px">Video</h2><input class="rin" type="url" inputmode="url" id="rvid" placeholder="Plak een link, bijvoorbeeld van YouTube" value="${E(d.video||'')}" autocapitalize="off" autocorrect="off">
+    <p class="sub" style="margin:6px 4px 0;font-size:12px">Een videobestand past niet in de app. Met een link open je de video in je browser.</p>
     <p class="big" id="rtot" style="margin:14px 0 10px"></p>
     <button class="btn" id="rsave">Opslaan</button>`);
     $('rname').oninput=()=>d.name=$('rname').value;
     $('rpor').oninput=()=>{d.por=$('rpor').value;tot()};
     $('rnotes').oninput=()=>d.notes=$('rnotes').value;
+    $('rvid').oninput=()=>d.video=$('rvid').value;
+    const pick=async f=>{if(!f)return;try{d.img=await recPhoto(f);draw()}catch(e){toast('Deze foto kan ik niet lezen. Probeer een andere.')}};
+    $('rcam').onclick=()=>$('rf1').click(); $('rlib').onclick=()=>$('rf2').click();
+    $('rf1').onchange=()=>pick($('rf1').files[0]); $('rf2').onchange=()=>pick($('rf2').files[0]);
+    if($('rpx')) $('rpx').onclick=()=>{d.img='';draw()};
     document.querySelectorAll('#rings input').forEach(inp=>{
       inp.oninput=()=>{d.ings[+inp.dataset.n][inp.dataset.f]=inp.value;tot()};
       if(inp.dataset.f==='name') inp.onchange=()=>autofill(+inp.dataset.n);
@@ -151,7 +173,9 @@ function recipeEdit(d){
   const autofill=n=>{
     const i=d.ings[n]; if(rn(i.k)||rn(i.p)||rn(i.c)||rn(i.f)) return;
     const v=recLookup(i.name); if(!v) return;
-    Object.assign(i,{k:v.k,p:v.p,c:v.c,f:v.f}); draw();
+    Object.assign(i,{k:v.k,p:v.p,c:v.c,f:v.f});
+    ['k','p','c','f'].forEach(f=>{const el=document.querySelector(`#rings input[data-n="${n}"][data-f="${f}"]`);if(el)el.value=i[f]});
+    tot();
     toast('Waarden ingevuld ('+v.src+'). Controleer ze even.');
   };
   const scanInto=n=>{
@@ -172,8 +196,11 @@ function recipeEdit(d){
     const out=JSON.parse(JSON.stringify(d)); delete out.isNew;
     out.name=out.name.trim(); out.ings=out.ings.filter(i=>i.name.trim()||rn(i.g));
     if(!out.ings.length){toast('Voeg minstens één ingrediënt toe.');return}
-    const x=recipes.findIndex(r=>r.id===out.id); if(x>=0) recipes[x]=out; else recipes.push(out);
-    saveRecipes(); recipeView(out.id);
+    if(out.video&&!safeUrl(out.video)){toast('De videolink klopt niet. Controleer hem of maak het veld leeg.');return}
+    out.video=out.video?safeUrl(out.video):'';
+    const x=recipes.findIndex(r=>r.id===out.id), old=x>=0?recipes[x]:null; if(x>=0) recipes[x]=out; else recipes.push(out);
+    if(!saveRecipes()){ if(old) recipes[x]=old; else recipes.pop(); return }
+    recipeView(out.id);
   };
   draw();
 }
