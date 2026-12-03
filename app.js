@@ -1,4 +1,4 @@
-const APP_VERSION='2.0';
+const APP_VERSION='2.1';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -220,6 +220,18 @@ $('undo').onclick=()=>{entries=entries.filter(e=>!lastAdded.includes(e.id));last
 // ---------- render ----------
 const hm=t=>new Date(t).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
 function setTime(o,v){ if(!/^\d\d:\d\d$/.test(v)) return; const d=new Date(o.t); const [H,M]=v.split(':'); d.setHours(+H,+M,0,0); o.t=d.getTime(); }
+const CATI={brood:'🍞',graan:'🌾',aardappel:'🥔',groente:'🥦',fruit:'🍎',peulvrucht:'🫘',eiwit:'🥚',vis:'🐟',vlees:'🥩',zuivel:'🥛',vet:'🧈',noten:'🥜',zoet:'🍫',snack:'🍿',fastfood:'🍔',saus:'🥫',maaltijd:'🍝',water:'💧',koffie:'☕',frisdrank:'🥤',sap:'🧃',alcohol:'🍺',light:'🥤',sport:'⚡',eigen:'🍽️'};
+// macro's van de dag in de kop, zodat je in één blik ziet wat je binnen hebt
+function renderMacroRow(list){
+  const M=list.filter(e=>e.m), el=$('macrorow');
+  if(!M.length){el.innerHTML='';return}
+  const s=k=>Math.round(M.reduce((a,e)=>a+e.m[k],0));
+  el.innerHTML=`<div><b>${s('p')} g</b><span>Eiwit</span></div><div><b>${s('c')} g</b><span>Koolhydraten</span></div><div><b>${s('f')} g</b><span>Vet</span></div>`;
+}
+// secties onder het dagverloop kunnen in- en uitklappen; de keuze blijft bewaard
+let fold=load('cal.fold',{analysis:true});
+function applyFold(){['balance','sport','analysis'].forEach(id=>$(id).classList.toggle('closed',!!fold[id]))}
+['balance','sport','analysis'].forEach(id=>$(id).addEventListener('click',e=>{if(!e.target.closest('h2'))return;fold[id]=!fold[id];save('cal.fold',fold);applyFold()}));
 function render(){
   chips();
   const k=dkey(day), today=dkey(new Date()), list=entries.filter(e=>e.d===k).sort((a,b)=>a.t-b.t);
@@ -232,15 +244,16 @@ function render(){
   $('total').textContent=total.toLocaleString('nl-NL');
   renderRest(total,ws);
   renderPlanner(diff===0,plan,ws);
-  const rows=[...list.map(e=>({t:e.t,h:`<div class="row tl" data-k="e" data-id="${e.id}"><time>${hm(e.t)}</time>${e.img?`<img class="th" src="${e.img}">`:`<span class="dot ${e.sc}"></span>`}<div class="t"><b>${esc(e.name)}</b><span>${esc(e.amt)}</span></div><div class="k">${e.kcal} <small>kcal</small></div></div>`})),
-    ...ws.map(w=>({t:w.t,h:`<div class="row tl" data-k="w" data-id="${w.id}"><time>${hm(w.t)}</time><span class="dot w"></span><div class="t"><b>${SPORTS[w.type].icon} ${SPORTS[w.type].label}</b><span>${w.min} min · ${esc(w.x||LVL[w.lvl])}</span></div><div class="k w">−${w.kcal} <small>kcal</small></div></div>`})),
-    ...(plan&&plan.type&&!ws.length?[{t:atTime(...plan.time.split(':').map(Number)),h:`<div class="row tl plan" data-k="p"><time>${plan.time}</time><span class="dot p"></span><div class="t"><b>${SPORTS[plan.type].icon} ${SPORTS[plan.type].label} gepland</b><span>${plan.min} min</span></div></div>`}]:[])]
+  const rows=[...list.map(e=>({t:e.t,h:`<div class="row tl" data-k="e" data-id="${e.id}"><time>${hm(e.t)}</time>${e.img?`<img class="th" src="${e.img}">`:`<span class="ico ${e.sc}">${CATI[e.cat]||'🍽️'}</span>`}<div class="t"><b>${esc(e.name)}</b><span>${esc(e.amt)}</span></div><div class="k">${e.kcal} <small>kcal</small></div></div>`})),
+    ...ws.map(w=>({t:w.t,h:`<div class="row tl" data-k="w" data-id="${w.id}"><time>${hm(w.t)}</time><span class="ico w">${SPORTS[w.type].icon}</span><div class="t"><b>${SPORTS[w.type].label}</b><span>${w.min} min · ${esc(w.x||LVL[w.lvl])}</span></div><div class="k w">−${w.kcal} <small>kcal</small></div></div>`})),
+    ...(plan&&plan.type&&!ws.length?[{t:atTime(...plan.time.split(':').map(Number)),h:`<div class="row tl plan" data-k="p"><time>${plan.time}</time><span class="ico p">${SPORTS[plan.type].icon}</span><div class="t"><b>${SPORTS[plan.type].label} gepland</b><span>${plan.min} min</span></div></div>`}]:[])]
     .sort((a,b)=>a.t-b.t);
   if(!rows.length){ $('list').innerHTML='<div class="card"><div class="empty"><b>Nog niets genoteerd</b>Tik op de microfoon en zeg bijvoorbeeld<br>“een bruine boterham met kaas en een glas melk om half 9”.</div></div>'; }
   else $('list').innerHTML='<h2>Dagverloop</h2><div class="card">'+rows.map(r=>r.h).join('')+'</div>';
   renderBalance(total,ws,diff===0);
   renderSport(ws,diff===0);
   $('analysis').innerHTML=list.length?analyse(list,total):'';
+  renderMacroRow(list); applyFold();
 }
 $('list').onclick=e=>{const r=e.target.closest('.row');if(!r)return;if(r.dataset.k==='e')edit(+r.dataset.id);else if(r.dataset.k==='w')workoutSheet(workouts.find(w=>w.id===+r.dataset.id));else if(r.dataset.k==='p')planSheet()};
 
@@ -732,13 +745,17 @@ function importData(file){
 function menuSheet(){
   const lb=+localStorage.getItem('cal.lastbackup')||0;
   openSheet(`<h3 style="text-transform:none">Menu</h3>
-  <button class="btn mn" id="m1">Mijn gegevens</button>
-  <button class="btn mn" id="m2r">Mijn recepten</button>
-  <button class="btn mn" id="m2">Mijn maaltijden</button>
-  <button class="btn mn" id="m3">Back-up maken</button>
-  <p class="sub" style="margin:-4px 0 10px">${lb?'Laatste back-up: '+new Date(lb).toLocaleDateString('nl-NL',{day:'numeric',month:'long'}):'Je hebt nog geen back-up gemaakt.'}</p>
-  <button class="btn mn" id="m4">Back-up terugzetten</button><input type="file" id="m4f" accept=".json,application/json" hidden>
-  <button class="btn mn" id="m5">Controleer mijn telefoon</button>
+  <h2 class="mh">Eten</h2><div class="mgroup">
+  <button class="mitem" id="m2r"><span class="mi">📖</span>Mijn recepten<span class="ch">›</span></button>
+  <button class="mitem" id="m2"><span class="mi">🍽️</span>Mijn maaltijden<span class="ch">›</span></button></div>
+  <h2 class="mh">Ik</h2><div class="mgroup">
+  <button class="mitem" id="m1"><span class="mi">👤</span>Mijn gegevens<span class="ch">›</span></button></div>
+  <h2 class="mh">Bewaren</h2><div class="mgroup">
+  <button class="mitem" id="m3"><span class="mi">💾</span>Back-up maken<span class="ch">›</span></button>
+  <button class="mitem" id="m4"><span class="mi">↩️</span>Back-up terugzetten<span class="ch">›</span></button></div>
+  <input type="file" id="m4f" accept=".json,application/json" hidden>
+  <p class="sub" style="margin:-6px 6px 14px">${lb?'Laatste back-up: '+new Date(lb).toLocaleDateString('nl-NL',{day:'numeric',month:'long'}):'Je hebt nog geen back-up gemaakt.'}</p>
+  <div class="mgroup"><button class="mitem" id="m5"><span class="mi">🩺</span>Controleer mijn telefoon<span class="ch">›</span></button></div>
   <p class="sub" style="text-align:center;margin:10px 0 0">Versie ${APP_VERSION}</p>`);
   $('m1').onclick=profileSheet; $('m2r').onclick=recipesSheet; $('m2').onclick=mealsSheet; $('m5').onclick=diagSheet;
   $('m3').onclick=async()=>{if(await exportData()){toast('Back-up gemaakt. Bewaar het bestand veilig, bijvoorbeeld in iCloud Drive.');closeSheet()}};
