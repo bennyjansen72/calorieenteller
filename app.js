@@ -1,4 +1,4 @@
-const APP_VERSION='2.1';
+const APP_VERSION='2.2';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -204,8 +204,8 @@ function edit(id){
     $('eplus').onclick=()=>upd(e.count+1);
     $('emin').onclick=()=>{if(e.count>1)upd(e.count-1);else if(e.count>.5)upd(.5)};
   }
-  $('eok').onclick=()=>{const k=parseInt($('ek').value);if(k>=0){if(e.m&&e.kcal>0&&k!==e.kcal){const f=k/e.kcal;e.m={p:+(e.m.p*f).toFixed(1),c:+(e.m.c*f).toFixed(1),f:+(e.m.f*f).toFixed(1)}}e.kcal=k}const nn=$('en').value.trim();if(nn)e.name=nn;setTime(e,$('et').value);save('cal.entries',entries);render();closeSheet()};
-  $('edel').onclick=()=>{entries=entries.filter(x=>x!==e);save('cal.entries',entries);render();closeSheet()};
+  $('eok').onclick=()=>{const k=parseInt($('ek').value);if(k>=0){if(e.m&&e.kcal>0&&k!==e.kcal){const f=k/e.kcal;e.m={p:+(e.m.p*f).toFixed(1),c:+(e.m.c*f).toFixed(1),f:+(e.m.f*f).toFixed(1)}}e.kcal=k}const nn=$('en').value.trim();if(nn)e.name=nn;setTime(e,$('et').value);save('cal.entries',entries);render();closeSheet();backToLog()};
+  $('edel').onclick=()=>{entries=entries.filter(x=>x!==e);save('cal.entries',entries);render();closeSheet();backToLog()};
 }
 function openSheet(h){$('sheet').innerHTML='<button class="xbtn" id="sx" aria-label="Sluiten">✕</button>'+h;$('sheetbg').classList.add('show');$('sheet').scrollTop=0;$('sx').onclick=()=>{closeSheet();pending=null}}
 function closeSheet(){$('sheetbg').classList.remove('show')}
@@ -232,8 +232,9 @@ function renderMacroRow(list){
 let fold=load('cal.fold',{analysis:true});
 function applyFold(){['balance','sport','analysis'].forEach(id=>$(id).classList.toggle('closed',!!fold[id]))}
 ['balance','sport','analysis'].forEach(id=>$(id).addEventListener('click',e=>{if(!e.target.closest('h2'))return;fold[id]=!fold[id];save('cal.fold',fold);applyFold()}));
+let logRows=[], logReturn=false;
 function render(){
-  chips();
+  typeChips();
   const k=dkey(day), today=dkey(new Date()), list=entries.filter(e=>e.d===k).sort((a,b)=>a.t-b.t);
   const ws=workouts.filter(w=>w.d===k), plan=plans[k];
   const total=list.reduce((a,e)=>a+e.kcal,0);
@@ -248,14 +249,25 @@ function render(){
     ...ws.map(w=>({t:w.t,h:`<div class="row tl" data-k="w" data-id="${w.id}"><time>${hm(w.t)}</time><span class="ico w">${SPORTS[w.type].icon}</span><div class="t"><b>${SPORTS[w.type].label}</b><span>${w.min} min · ${esc(w.x||LVL[w.lvl])}</span></div><div class="k w">−${w.kcal} <small>kcal</small></div></div>`})),
     ...(plan&&plan.type&&!ws.length?[{t:atTime(...plan.time.split(':').map(Number)),h:`<div class="row tl plan" data-k="p"><time>${plan.time}</time><span class="ico p">${SPORTS[plan.type].icon}</span><div class="t"><b>${SPORTS[plan.type].label} gepland</b><span>${plan.min} min</span></div></div>`}]:[])]
     .sort((a,b)=>a.t-b.t);
+  logRows=rows;
   if(!rows.length){ $('list').innerHTML='<div class="card"><div class="empty"><b>Nog niets genoteerd</b>Tik op de microfoon en zeg bijvoorbeeld<br>“een bruine boterham met kaas en een glas melk om half 9”.</div></div>'; }
-  else $('list').innerHTML='<h2>Dagverloop</h2><div class="card">'+rows.map(r=>r.h).join('')+'</div>';
+  else{
+    const le=list[list.length-1], n=list.length+ws.length;
+    $('list').innerHTML=`<button class="card logcard" id="logopen"><span class="ico">🕒</span><span class="t"><b>Dagverloop</b><span>${n} ${n===1?'regel':'regels'}${le?' · laatst: '+esc(le.name)+' om '+hm(le.t):''}</span></span><span class="ch">›</span></button>`;
+  }
   renderBalance(total,ws,diff===0);
   renderSport(ws,diff===0);
   $('analysis').innerHTML=list.length?analyse(list,total):'';
   renderMacroRow(list); applyFold();
 }
-$('list').onclick=e=>{const r=e.target.closest('.row');if(!r)return;if(r.dataset.k==='e')edit(+r.dataset.id);else if(r.dataset.k==='w')workoutSheet(workouts.find(w=>w.id===+r.dataset.id));else if(r.dataset.k==='p')planSheet()};
+$('list').onclick=e=>{if(e.target.closest('#logopen'))logSheet()};
+function logSheet(){
+  logReturn=false;
+  openSheet(`<h3 style="text-transform:none">Dagverloop</h3><p>${esc($('dayname').textContent)} · ${esc($('daydate').textContent)}. Tik op een regel om aan te passen.</p><div id="logrows">${logRows.map(r=>r.h).join('')}</div>`);
+  $('logrows').onclick=e=>{const r=e.target.closest('.row');if(!r)return;logReturn=true;
+    if(r.dataset.k==='e')edit(+r.dataset.id);else if(r.dataset.k==='w')workoutSheet(workouts.find(w=>w.id===+r.dataset.id));else if(r.dataset.k==='p')planSheet()};
+}
+function backToLog(){if(logReturn){logReturn=false;setTimeout(logSheet,250)}}
 
 function analyse(list,total){
   const sum=f=>list.filter(f).reduce((a,e)=>a+e.kcal,0), cnt=f=>list.filter(f).length;
@@ -477,14 +489,23 @@ function askSheet(){
   };
 }
 // ---------- veelgebruikt ----------
-function chips(){
+// suggesties tijdens het typen: eerder gebruikte producten en je recepten
+let typeTop=[];
+function typeChips(){
+  const el=$('chips'), q=norm($('txt').value).replace(/^(\d+(?:[.,]\d+)?|een|twee|drie|vier|vijf|half|halve)?\s*(gram|gr|g|ml|cl|dl|l|liter|glas|kop|stuk|stuks|portie|porties)?\s*/,'');
+  if(q.length<1){typeTop=[];el.innerHTML='';return}
   const m={};
   entries.forEach(e=>{const k=e.name+'|'+e.amt;(m[k]=m[k]||{n:0,e:null}).n++;m[k].e=e});
-  const top=Object.values(m).sort((a,b)=>b.n-a.n||b.e.t-a.e.t).slice(0,8);
-  $('chips').innerHTML=top.map((x,i)=>`<button data-i="${i}">${esc(x.e.name)} <small>${esc(x.e.amt)}</small></button>`).join('');
-  $('chips').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;const e=top[+b.dataset.i].e;
-    addItems([{name:e.name,amt:e.amt,kcal:e.kcal,sc:e.sc,cat:e.cat,count:e.count,unit:e.unit}])};
+  const hist=Object.values(m).map(x=>({n:x.n,name:x.e.name,sub:x.e.amt,kcal:x.e.kcal,e:x.e}));
+  const recs=(typeof recipes!=='undefined'?recipes:[]).filter(r=>!hist.some(h=>norm(h.name)===norm(r.name))).map(r=>{const t=recTotals(r);return {n:0,name:r.name,sub:'1 × portie',kcal:Math.round(t.per.k),r}});
+  const rank=x=>{const n=norm(x.name);return n.startsWith(q)?0:n.split(' ').some(w=>w.startsWith(q))?1:n.includes(q)?2:9};
+  typeTop=[...hist,...recs].filter(x=>rank(x)<9&&norm(x.name)!==q).sort((a,b)=>rank(a)-rank(b)||b.n-a.n||(b.e?b.e.t:0)-(a.e?a.e.t:0)).slice(0,6);
+  el.innerHTML=typeTop.map((x,i)=>`<button data-i="${i}">${esc(x.name)} <small>${esc(x.sub)} · ${x.kcal} kcal</small></button>`).join('');
 }
+$('chips').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;const x=typeTop[+b.dataset.i];if(!x)return;
+  $('txt').value='';$('dock').classList.remove('typing');typeChips();
+  if(x.r) logRecipe(x.r,1);
+  else{const e=x.e;addItems([{name:e.name,amt:e.amt,kcal:e.kcal,sc:e.sc,cat:e.cat,count:e.count,unit:e.unit,per:e.per,liq:e.liq,m:e.m||null}])}};
 // ---------- screenshot lezen (lokaal, tesseract.js) ----------
 let ocrWorker=null;
 function loadScript(src){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=no;document.head.appendChild(e)})}
@@ -791,8 +812,8 @@ $('next').onclick=()=>{day.setDate(day.getDate()+1);render()};
 
 // ---------- input ----------
 const txt=$('txt');
-txt.oninput=()=>$('dock').classList.toggle('typing',txt.value.trim().length>0);
-const go=()=>{const v=txt.value;txt.value='';$('dock').classList.remove('typing');submit(v)};
+txt.oninput=()=>{$('dock').classList.toggle('typing',txt.value.trim().length>0);typeChips()};
+const go=()=>{const v=txt.value;txt.value='';$('dock').classList.remove('typing');typeChips();submit(v)};
 $('send').onclick=go;
 txt.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go();txt.blur()}};
 
