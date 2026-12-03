@@ -1,4 +1,4 @@
-const APP_VERSION='2.4';
+const APP_VERSION='2.5';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();

@@ -47,7 +47,7 @@ function recipesSheet(){
   rsel={};
   openSheet(`<h3 style="text-transform:none">Mijn recepten</h3><p>${rs.length?'Tik op recepten om ze te kiezen en voeg ze in één keer toe aan je dagboek. Met › open je een recept.':'Maak een recept met ingrediënten. Je ziet de voedingswaarde per portie.'}</p>
   <div id="rlist">${rs.length?'':'<p class="sub">Nog geen recepten.</p>'}</div>
-  <button class="${rs.length?'linkbtn':'btn'}" id="rnew" style="${rs.length?'padding:12px 4px':'margin-top:12px'}">+ Nieuw recept</button>
+  <div class="pbtn" style="margin-top:8px"><button id="rnew">+ Nieuw recept</button><button id="rscan">📷 Foto inscannen</button></div>
   <div class="stk" id="rbar" hidden><button class="btn" id="rall"></button></div>`);
   const draw=()=>{
     $('rlist').innerHTML=rs.map(r=>{const t=recTotals(r),n=rsel[r.id];
@@ -67,6 +67,7 @@ function recipesSheet(){
   };
   $('rall').onclick=()=>{const items=rs.filter(r=>rsel[r.id]).map(r=>recipeItem(r,rsel[r.id]));rsel={};closeSheet();addItems(items)};
   $('rnew').onclick=()=>recipeEdit({id:rid(),name:'',por:'4',notes:'',ings:[blankIng()],isNew:true});
+  $('rscan').onclick=scanRecipeSheet;
   draw();
 }
 
@@ -133,6 +134,7 @@ function recipeEdit(d){
     <p class="sub" id="ik${n}" style="margin:6px 0 0;font-size:12px"></p></div>`;
   const draw=()=>{
     openSheet(`<h3 style="text-transform:none">${d.isNew?'Nieuw recept':'Recept bewerken'}</h3>
+    ${d.fromScan?`<div class="rnote">📷 Dit is een concept uit je foto. Controleer de namen, hoeveelheden en voedingswaarden.${d.raw?`<details><summary>Gelezen tekst bekijken</summary><pre>${E(d.raw)}</pre></details>`:''}</div>`:''}
     <label>Naam</label><input class="rin" type="text" id="rname" value="${E(d.name)}" placeholder="bijv. lasagne van oma" style="margin-bottom:10px">
     <label>Aantal porties</label><input class="rin" inputmode="decimal" id="rpor" value="${E(d.por)}">
     <label style="margin-top:10px">Foto van het gerecht</label>
@@ -193,7 +195,7 @@ function recipeEdit(d){
   };
   const save1=()=>{
     if(!d.name.trim()){toast('Geef het recept een naam.');return}
-    const out=JSON.parse(JSON.stringify(d)); delete out.isNew;
+    const out=JSON.parse(JSON.stringify(d)); delete out.isNew; delete out.fromScan; delete out.raw;
     out.name=out.name.trim(); out.ings=out.ings.filter(i=>i.name.trim()||rn(i.g));
     if(!out.ings.length){toast('Voeg minstens één ingrediënt toe.');return}
     if(out.video&&!safeUrl(out.video)){toast('De videolink klopt niet. Controleer hem of maak het veld leeg.');return}
@@ -203,4 +205,79 @@ function recipeEdit(d){
     recipeView(out.id);
   };
   draw();
+}
+
+// ----- recept inscannen: foto -> tekst (op je telefoon, geen internet nodig na de eerste keer) -> concept -----
+const RU={g:1,gr:1,gram:1,kg:1000,kilo:1000,ml:1,cl:10,dl:100,l:1000,liter:1000,el:15,eetlepel:15,eetlepels:15,tl:5,theelepel:5,theelepels:5,kopje:150,kopjes:150};
+const RCOUNT='stuk|stuks|stukje|stukjes|teen|tenen|bol|bos|bosje|blik|blikje|pak|pakje|zakje|plak|plakken|snufje|handje|takje|takjes|bundel|mespunt';
+const RQTY='\\d+(?:[.,]\\d+)?(?:\\s*[-–]\\s*\\d+(?:[.,]\\d+)?)?|\\d+\\s*/\\s*\\d+|[½¼¾]|(?:een|twee|drie|vier|vijf)\\b';
+const RLINE=new RegExp('^[-•*·o>]?\\s*(?:('+RQTY+')\\s*)?(?:('+Object.keys(RU).join('|')+'|'+RCOUNT+')\\.?\\s+)?(?:van\\s+)?(.{2,})$','i');
+const WORDNUM={een:1,twee:2,drie:3,vier:4,vijf:5,'½':.5,'¼':.25,'¾':.75};
+function qtyNum(q){
+  if(!q) return null; q=q.toLowerCase().trim();
+  if(WORDNUM[q]!=null) return WORDNUM[q];
+  const fr=q.match(/^(\d+)\s*\/\s*(\d+)$/); if(fr) return +fr[1]/+fr[2];
+  const m=q.match(/^\d+(?:[.,]\d+)?/); return m?parseFloat(m[0].replace(',','.')):null;
+}
+function parseRecipeText(text){
+  const lines=String(text||'').split(/\r?\n/).map(l=>l.replace(/\s+/g,' ').trim()).filter(l=>l.replace(/[^a-z0-9à-ÿ]/gi,'').length>=2);
+  const d={id:rid(),name:'',por:'4',notes:'',ings:[],isNew:true,fromScan:true,raw:String(text||'').trim()};
+  const hIng=/^ingredi[eë]nten\b/i, hPrep=/^(bereiding(swijze)?|werkwijze|zo maak je het|instructies|aanpak|methode)\b/i;
+  let mode='head'; const prep=[];
+  const parseIng=(l)=>{
+    const m=l.match(RLINE); if(!m) return null;
+    let [,q,u,name]=m; const n=qtyNum(q);
+    name=name.replace(/\(.*?\)/g,'').replace(/[,;:.]+$/,'').trim().replace(/^van\s+/i,'');
+    if(name.length<2||!/[a-zà-ÿ]{2}/i.test(name)) return null;
+    u=u?u.toLowerCase():''; let g='';
+    if(n!=null&&u&&RU[u]) g=Math.round(n*RU[u]);
+    else if(n!=null&&(!u||/^stuks?$/.test(u))){ const hit=findFood(norm(name)); if(hit&&hit.food[2]) g=Math.round(n*hit.food[2]); }
+    return {ing:{name:name.toLowerCase(),g:g===''?'':String(g),k:'',p:'',c:'',f:''},hasQty:n!=null};
+  };
+  for(const l of lines){
+    const por=l.match(/(\d+)\s*(personen|persoon|porties|portie)\b/i); if(por&&mode==='head'&&!d.porFound){d.por=por[1];d.porFound=true}
+    if(hIng.test(l)){mode='ing';continue}
+    if(hPrep.test(l)){mode='prep';continue}
+    if(mode==='head'){
+      const p=parseIng(l);
+      if(p&&p.hasQty&&d.name){mode='ing';d.ings.push(p.ing);continue}
+      if(!d.name&&!por&&/[a-zà-ÿ]{3}/i.test(l)&&!/^\d/.test(l)){d.name=l.replace(/[.:;,\-–]+$/,'').trim();continue}
+      continue;
+    }
+    if(mode==='ing'){
+      const p=parseIng(l);
+      if(p&&(p.hasQty||l.length<=28)&&!/[.!]$/.test(l)){d.ings.push(p.ing);continue}
+      mode='prep';
+    }
+    prep.push(l);
+  }
+  delete d.porFound;
+  d.notes=prep.join('\n');
+  d.ings.forEach(i=>{const v=recLookup(i.name);if(v)Object.assign(i,{k:String(v.k),p:String(v.p),c:String(v.c),f:String(v.f)})});
+  if(!d.ings.length) d.ings.push(blankIng());
+  return d;
+}
+let ocrNl=null;
+function scanRecipeSheet(){
+  openSheet(`<button class="linkbtn" id="rsback" style="padding:0 0 6px">‹ Alle recepten</button><h3 style="text-transform:none">Recept inscannen</h3>
+  <p>Maak een foto van een recept uit een kookboek, tijdschrift of website. Ik lees de tekst en maak er een concept van dat je daarna kunt aanpassen. Het werkt het best met gedrukte tekst, goed licht en een rechte foto.</p>
+  <div class="pbtn" style="margin:0 0 12px"><button id="rscam">📷 Foto maken</button><button id="rslib">🖼 Kies foto</button></div>
+  <input type="file" id="rsf1" accept="image/*" capture="environment" hidden><input type="file" id="rsf2" accept="image/*" hidden>
+  <p class="sub" id="rsstat" style="margin:0"></p>
+  <p class="sub" style="margin-top:12px;font-size:12px">De foto blijft op je telefoon. De eerste keer laadt de app de Nederlandse taaldata (ongeveer 6 MB).</p>`);
+  const st=t=>{const e=$('rsstat');if(e)e.textContent=t};
+  $('rsback').onclick=recipesSheet; $('rscam').onclick=()=>$('rsf1').click(); $('rslib').onclick=()=>$('rsf2').click();
+  const run=async f=>{
+    if(!f) return; st('Foto voorbereiden…');
+    try{
+      if(!window.Tesseract) await loadScript('ocr/tesseract.min.js');
+      if(!ocrNl) ocrNl=await Tesseract.createWorker('nld',1,{workerPath:'ocr/worker.min.js',corePath:'ocr/core',langPath:'ocr/lang',gzip:true,
+        logger:m=>{ if(/loading/.test(m.status||'')) st('Taaldata laden…'); else if(m.status==='recognizing text') st('Tekst lezen… '+Math.round((m.progress||0)*100)+'%') }});
+      const r=await ocrNl.recognize(await prepImage(f));
+      const d=parseRecipeText(r.data.text);
+      if(!d.raw){st('Ik kon geen tekst lezen. Probeer een scherpere foto met meer licht.');return}
+      recipeEdit(d);
+    }catch(e){ console.error(e); ocrNl=null; st('Lezen is niet gelukt. Controleer je internet voor de eerste keer, of probeer een andere foto.') }
+  };
+  $('rsf1').onchange=()=>run($('rsf1').files[0]); $('rsf2').onchange=()=>run($('rsf2').files[0]);
 }

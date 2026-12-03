@@ -87,6 +87,11 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   assert(await p.isVisible('.rth'),'miniatuur in lijst');
   await p.evaluate(()=>{recipes[0].video='javascript:alert(1)';saveRecipes()});
   await p.click('.rview >> nth=0');assert(!(await p.isVisible('.vlink')),'onveilige link niet getoond');
+  // recept uit gelezen tekst omzetten naar een concept
+  const dr=await p.evaluate(()=>{const d=parseRecipeText('Pannenkoeken met appel\nVoor 4 personen\nIngrediënten\n250 g bloem\n500 ml melk\n2 eieren\n2 tenen knoflook\nZout en peper\nBereiding\n1. Meng alles tot een glad beslag.');return {n:d.name,por:d.por,ings:d.ings.map(i=>[i.name,i.g]),notes:d.notes}});
+  assert.strictEqual(dr.n,'Pannenkoeken met appel');assert.strictEqual(dr.por,'4');
+  assert.deepStrictEqual(dr.ings,[['bloem','250'],['melk','500'],['eieren','110'],['knoflook',''],['zout en peper','']]);
+  assert(dr.notes.startsWith('1. Meng alles'));
   assert.deepStrictEqual(errs,[]);
   console.log('Alle controles geslaagd');
   await b.close();srv.close();
