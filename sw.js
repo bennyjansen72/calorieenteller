@@ -1,4 +1,4 @@
-const C='cal-v10',F=['./','./index.html','./style.css','./app.js','./recipes.js','./foods.js','./foods2.js','./macros.js','./manifest.webmanifest','./icon-180.png'];
+const C='cal-v11',F=['./','./index.html','./style.css','./app.js','./recipes.js','./foods.js','./foods2.js','./macros.js','./manifest.webmanifest','./icon-180.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)));self.skipWaiting()});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||!e.request.url.startsWith(self.location.origin))return;
