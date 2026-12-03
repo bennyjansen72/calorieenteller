@@ -1,0 +1,156 @@
+// ---------- recepten ----------
+// Gebruikt de helpers uit app.js ($, esc, norm, load, save, openSheet, closeSheet, addItems, toast, scanStart, findFood, macros, codes).
+let recipes=load('cal.recipes',[]);
+const rn=v=>{const n=parseFloat(String(v==null?'':v).replace(',','.'));return isFinite(n)?n:0};
+const r1=n=>String(Math.round(n*10)/10).replace('.',',');
+const E=v=>esc(String(v==null?'':v));
+const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const saveRecipes=()=>save('cal.recipes',recipes);
+
+function ingNut(i){const f=rn(i.g)/100;return {k:rn(i.k)*f,p:rn(i.p)*f,c:rn(i.c)*f,f:rn(i.f)*f}}
+function recTotals(r){
+  const t={k:0,p:0,c:0,f:0};
+  (r.ings||[]).forEach(i=>{const n=ingNut(i);for(const x in t)t[x]+=n[x]});
+  const n=Math.max(.5,rn(r.por)||1), per={};
+  for(const x in t)per[x]=t[x]/n;
+  return {total:t,per,n};
+}
+const macroLine=t=>`${r1(t.p)} g eiwit · ${r1(t.c)} g koolhydraten · ${r1(t.f)} g vet`;
+
+// zoekt voedingswaarde per 100 g voor een ingrediëntnaam: eerdere recepten, gescande producten, daarna de ingebouwde lijst
+function recLookup(name){
+  const n=norm(name); if(!n) return null;
+  for(const r of recipes) for(const i of r.ings||[]) if(norm(i.name)===n&&rn(i.k)>0) return {k:i.k,p:i.p,c:i.c,f:i.f,src:'eerder recept'};
+  for(const c of Object.values(codes||{})) if(c&&c.name&&norm(c.name)===n&&c.kcal100!=null) return {k:c.kcal100,p:c.p100??'',c:c.c100??'',f:c.f100??'',src:'gescand product'};
+  const hit=findFood(n);
+  if(hit){
+    const f=hit.food, k=f[1], m=f.m100?{p:f.m100[0],c:f.m100[1],f:f.m100[2]}:macros(k,f[5],hit.alias);
+    return {k,p:m?r1(m.p||0):'',c:m?r1(m.c||0):'',f:m?r1(m.f||0):'',src:'ingebouwde lijst, een schatting'};
+  }
+  return null;
+}
+
+// ----- lijst -----
+function recipesSheet(){
+  const rs=[...recipes].sort((a,b)=>a.name.localeCompare(b.name,'nl'));
+  openSheet(`<h3 style="text-transform:none">Mijn recepten</h3><p>Maak een recept met ingrediënten. Je ziet de calorieën en voedingswaarde per portie. Typ of zeg daarna de naam van het recept om een portie toe te voegen.</p>
+  ${rs.length?rs.map(r=>{const t=recTotals(r);return `<div class="mrow" data-id="${r.id}" style="cursor:pointer"><div class="h"><span>${esc(r.name)}</span><span>${Math.round(t.per.k)} kcal</span></div><span class="sub" style="margin:0">per portie · ${t.n} ${t.n===1?'portie':'porties'}</span></div>`}).join(''):'<p class="sub">Nog geen recepten.</p>'}
+  <button class="btn" id="rnew" style="margin-top:12px">+ Nieuw recept</button>`);
+  document.querySelectorAll('#sheet .mrow[data-id]').forEach(el=>el.onclick=()=>recipeView(el.dataset.id));
+  $('rnew').onclick=()=>recipeEdit({id:rid(),name:'',por:'4',notes:'',ings:[blankIng()],isNew:true});
+}
+
+// ----- bekijken en toevoegen aan het dagboek -----
+function recipeView(id,eat){
+  const r=recipes.find(x=>x.id===id); if(!r) return recipesSheet();
+  eat=eat||1;
+  const t=recTotals(r), fmt=n=>String(n).replace('.',',');
+  openSheet(`<h3 style="text-transform:none">${esc(r.name)}</h3><p>${t.n} ${t.n===1?'portie':'porties'}</p>
+  <p class="big" style="font-size:34px;margin:0;color:var(--tx)">${Math.round(t.per.k)} <small style="font-size:16px;font-weight:500;color:var(--mu)">kcal per portie</small></p>
+  <p class="sub" style="margin:2px 0 12px">${macroLine(t.per)}</p>
+  <p class="sub">Hele recept: ${Math.round(t.total.k)} kcal · ${macroLine(t.total)}</p>
+  <div class="step"><button id="rmin">−</button><b id="reat"></b><button id="rplus">+</button></div>
+  <button class="btn" id="radd"></button>
+  <h2 style="margin:18px 0 4px">Ingrediënten</h2>
+  ${(r.ings||[]).map(i=>`<div class="mrow"><div class="h"><span>${esc(i.name)||'(zonder naam)'}</span><span>${Math.round(ingNut(i).k)} kcal</span></div><span class="sub" style="margin:0">${r1(rn(i.g))} g of ml</span></div>`).join('')}
+  ${r.notes?`<h2 style="margin:18px 0 4px">Bereiding</h2><p style="white-space:pre-wrap;color:var(--tx)">${esc(r.notes)}</p>`:''}
+  <div class="pbtn"><button id="redit">Bewerken</button><button id="rdup">Dupliceren</button></div>
+  <button class="btn del" id="rdel">Verwijderen</button>`);
+  const upd=()=>{$('reat').textContent=fmt(eat)+(eat===1?' portie':' porties');$('radd').textContent='Voeg '+Math.round(t.per.k*eat)+' kcal toe aan het dagboek'};
+  $('rplus').onclick=()=>{eat=Math.round((eat+.5)*10)/10;upd()};
+  $('rmin').onclick=()=>{if(eat>.5){eat=Math.round((eat-.5)*10)/10;upd()}};
+  $('radd').onclick=()=>{logRecipe(r,eat);closeSheet()};
+  $('redit').onclick=()=>recipeEdit(JSON.parse(JSON.stringify(r)));
+  $('rdup').onclick=()=>{const c=JSON.parse(JSON.stringify(r));c.id=rid();c.name+=' (kopie)';recipes.push(c);saveRecipes();recipeView(c.id)};
+  $('rdel').onclick=()=>{if(!confirm('"'+r.name+'" verwijderen?'))return;recipes=recipes.filter(x=>x.id!==r.id);saveRecipes();recipesSheet()};
+  upd();
+}
+function logRecipe(r,n,tm){
+  const t=recTotals(r);
+  addItems([{name:r.name,kcal:Math.round(t.per.k*n),sc:'m',cat:'maaltijd',amt:String(n).replace('.',',')+' × portie',count:n,unit:'portie',per:null,liq:null,
+    m:{p:+(t.per.p*n).toFixed(1),c:+(t.per.c*n).toFixed(1),f:+(t.per.f*n).toFixed(1)}}],tm);
+}
+// herkent een receptnaam in getypte of gesproken tekst ("2 porties lasagne"), logt die en geeft de rest van de tekst terug
+const RQ={een:1,twee:2,drie:3,vier:4,vijf:5,half:.5,halve:.5,'een half':.5,'een halve':.5,anderhalf:1.5,anderhalve:1.5};
+function recipeLog(txt,tm){
+  if(!recipes.length) return txt;
+  let out=norm(txt), hit=false;
+  [...recipes].sort((a,b)=>b.name.length-a.name.length).forEach(r=>{
+    const nm=norm(r.name).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); if(!nm) return;
+    const re=new RegExp('(^| )(?:(\\d+(?:[.,]\\d+)?|een halve|een half|anderhalve|anderhalf|halve|half|een|twee|drie|vier|vijf) )?(?:(?:porties?|bordjes?|bakjes?) )?(?:van )?(?:de |het |mijn )?'+nm+'( |$)');
+    const m=out.match(re); if(!m) return;
+    const q=m[2]?(RQ[m[2]]??parseFloat(m[2].replace(',','.'))):1;
+    out=out.replace(re,' ').replace(/\s+/g,' ').trim(); hit=true;
+    logRecipe(r,q>0?q:1,tm);
+  });
+  return hit?out:txt;
+}
+
+// ----- maken en bewerken -----
+function blankIng(){return {name:'',g:'',k:'',p:'',c:'',f:''}}
+function recipeEdit(d){
+  const ingHTML=(i,n)=>`<div class="ing"><div class="r1"><div style="flex:1;min-width:0"><label>Ingrediënt</label><input class="rin" type="text" data-n="${n}" data-f="name" value="${E(i.name)}" placeholder="bijv. bloem"></div>
+    <div style="width:92px"><label>Gram of ml</label><input class="rin" inputmode="decimal" data-n="${n}" data-f="g" value="${E(i.g)}"></div></div>
+    <div class="g4"><div><label>kcal /100</label><input class="rin" inputmode="decimal" data-n="${n}" data-f="k" value="${E(i.k)}"></div>
+    <div><label>eiwit</label><input class="rin" inputmode="decimal" data-n="${n}" data-f="p" value="${E(i.p)}"></div>
+    <div><label>koolh.</label><input class="rin" inputmode="decimal" data-n="${n}" data-f="c" value="${E(i.c)}"></div>
+    <div><label>vet</label><input class="rin" inputmode="decimal" data-n="${n}" data-f="f" value="${E(i.f)}"></div></div>
+    <div class="pbtn" style="margin-top:8px"><button data-scan="${n}">Scan product</button><button data-rm="${n}">Verwijder</button></div>
+    <p class="sub" id="ik${n}" style="margin:6px 0 0;font-size:12px"></p></div>`;
+  const draw=()=>{
+    openSheet(`<h3 style="text-transform:none">${d.isNew?'Nieuw recept':'Recept bewerken'}</h3>
+    <label>Naam</label><input class="rin" type="text" id="rname" value="${E(d.name)}" placeholder="bijv. lasagne van oma" style="margin-bottom:10px">
+    <label>Aantal porties</label><input class="rin" inputmode="decimal" id="rpor" value="${E(d.por)}">
+    <h2 style="margin:18px 0 2px">Ingrediënten</h2><p class="sub" style="margin-bottom:0">Voedingswaarde per 100 g of 100 ml, zoals op de verpakking. Scan een streepjescode, of typ een naam: bekende producten vul ik zelf in.</p>
+    <div id="rings">${d.ings.map(ingHTML).join('')}</div>
+    <button class="linkbtn" id="radd2">+ Ingrediënt</button>
+    <label style="margin-top:10px">Bereiding of notities</label><textarea class="rin" id="rnotes" style="height:90px;padding:10px 12px;resize:vertical">${E(d.notes)}</textarea>
+    <p class="big" id="rtot" style="margin:14px 0 10px"></p>
+    <button class="btn" id="rsave">Opslaan</button>`);
+    $('rname').oninput=()=>d.name=$('rname').value;
+    $('rpor').oninput=()=>{d.por=$('rpor').value;tot()};
+    $('rnotes').oninput=()=>d.notes=$('rnotes').value;
+    document.querySelectorAll('#rings input').forEach(inp=>{
+      inp.oninput=()=>{d.ings[+inp.dataset.n][inp.dataset.f]=inp.value;tot()};
+      if(inp.dataset.f==='name') inp.onchange=()=>autofill(+inp.dataset.n);
+    });
+    document.querySelectorAll('#rings [data-rm]').forEach(b=>b.onclick=()=>{d.ings.splice(+b.dataset.rm,1);if(!d.ings.length)d.ings.push(blankIng());draw()});
+    document.querySelectorAll('#rings [data-scan]').forEach(b=>b.onclick=()=>scanInto(+b.dataset.scan));
+    $('radd2').onclick=()=>{d.ings.push(blankIng());draw();const l=document.querySelectorAll('#rings input[data-f=name]');l[l.length-1].focus()};
+    $('rsave').onclick=save1;
+    tot();
+  };
+  const tot=()=>{
+    const t=recTotals(d);
+    $('rtot').textContent='Per portie: '+Math.round(t.per.k)+' kcal';
+    d.ings.forEach((i,n)=>{const e=$('ik'+n);if(e)e.textContent=rn(i.g)&&rn(i.k)?Math.round(ingNut(i).k)+' kcal in deze hoeveelheid':''});
+  };
+  const autofill=n=>{
+    const i=d.ings[n]; if(rn(i.k)||rn(i.p)||rn(i.c)||rn(i.f)) return;
+    const v=recLookup(i.name); if(!v) return;
+    Object.assign(i,{k:v.k,p:v.p,c:v.c,f:v.f}); draw();
+    toast('Waarden ingevuld ('+v.src+'). Controleer ze even.');
+  };
+  const scanInto=n=>{
+    window.recipeScan=(code,p)=>{
+      const i=d.ings[n];
+      if(p&&p.kcal100!=null){
+        if(!i.name.trim()) i.name=p.name||'';
+        i.k=p.kcal100; i.p=p.p100??''; i.c=p.c100??''; i.f=p.f100??'';
+        if(!rn(i.g)&&p.serving) i.g=p.serving;
+        if(code) codes[code]={name:p.name,kcal100:p.kcal100,serving:p.serving,sc:p.sc,p100:p.p100,c100:p.c100,f100:p.f100}, save('cal.codes',codes);
+      } else toast('Product niet gevonden. Vul de waarden zelf in.');
+      draw();
+    };
+    scanStart();
+  };
+  const save1=()=>{
+    if(!d.name.trim()){toast('Geef het recept een naam.');return}
+    const out=JSON.parse(JSON.stringify(d)); delete out.isNew;
+    out.name=out.name.trim(); out.ings=out.ings.filter(i=>i.name.trim()||rn(i.g));
+    if(!out.ings.length){toast('Voeg minstens één ingrediënt toe.');return}
+    const x=recipes.findIndex(r=>r.id===out.id); if(x>=0) recipes[x]=out; else recipes.push(out);
+    saveRecipes(); recipeView(out.id);
+  };
+  draw();
+}

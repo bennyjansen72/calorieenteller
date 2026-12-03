@@ -29,6 +29,25 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   await p.click('#weekbtn');assert(await p.isVisible('text=Afgelopen 7 dagen'));await p.click('#sx');
   await p.click('#gear');await p.click('#m5');assert(await p.isVisible('text=Controleer mijn telefoon'));await p.click('#sx');
   await p.click('#gear');assert(await p.isVisible('text=Back-up maken'));await p.click('#sx');
+  // recepten
+  await p.click('#gear');await p.click('#m2r');await p.click('#rnew');
+  await p.fill('#rname','Pannenkoeken');await p.fill('#rpor','4');
+  const ing=n=>p.locator('#rings .ing').nth(n);
+  await ing(0).locator('[data-f=name]').fill('Bloem');await ing(0).locator('[data-f=g]').fill('250');
+  await ing(0).locator('[data-f=k]').fill('350');await ing(0).locator('[data-f=p]').fill('10');await ing(0).locator('[data-f=c]').fill('73');await ing(0).locator('[data-f=f]').fill('1');
+  await p.click('#radd2');
+  await ing(1).locator('[data-f=name]').fill('Melk');await ing(1).locator('[data-f=name]').dispatchEvent('change');
+  assert((await ing(1).locator('[data-f=k]').inputValue())!=='','bekende ingredient wordt ingevuld');
+  await ing(1).locator('[data-f=k]').fill('46');await ing(1).locator('[data-f=g]').fill('500');
+  assert((await p.textContent('#rtot')).includes('276'),'276 kcal per portie');
+  await p.click('#rsave');assert(await p.isVisible('text=kcal per portie'));
+  await p.click('#radd');
+  assert(await p.isVisible('#entries, #list'));
+  const before=(await p.textContent('#total')).replace(/\D/g,'');
+  await send('twee porties pannenkoeken');
+  const after=(await p.textContent('#total')).replace(/\D/g,'');
+  assert.strictEqual(+after-+before,553,'twee porties getypt');
+  await p.reload();await p.click('#gear');await p.click('#m2r');assert(await p.isVisible('text=Pannenkoeken'),'recept bewaard');
   assert.deepStrictEqual(errs,[]);
   console.log('Alle controles geslaagd');
   await b.close();srv.close();
