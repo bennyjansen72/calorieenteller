@@ -144,7 +144,11 @@ function recipeEdit(d){
     <h2 style="margin:18px 0 2px">Ingrediënten</h2><p class="sub" style="margin-bottom:0">Voedingswaarde per 100 g of 100 ml, zoals op de verpakking. Scan een streepjescode, of typ een naam: bekende producten vul ik zelf in.</p>
     <div id="rings">${d.ings.map(ingHTML).join('')}</div>
     <button class="linkbtn" id="radd2">+ Ingrediënt</button>
-    <h2 style="margin:18px 0 6px">Bereiding</h2><textarea class="rin" id="rnotes" placeholder="Hoe maak je het? Schrijf de stappen op." style="height:170px;padding:12px;resize:vertical;line-height:1.45">${E(d.notes)}</textarea>
+    <h2 style="margin:18px 0 6px">Bereiding</h2>
+    <div class="pbtn" style="margin:0 0 8px"><button id="rtcam">📷 Foto naar tekst</button><button id="rtlib">🖼 Kies foto</button></div>
+    <input type="file" id="rtf1" accept="image/*" capture="environment" hidden><input type="file" id="rtf2" accept="image/*" hidden>
+    <p class="sub" id="rtst" style="margin:0 4px 8px;font-size:13px"></p>
+    <textarea class="rin" id="rnotes" placeholder="Hoe maak je het? Schrijf de stappen op." style="height:170px;padding:12px;resize:vertical;line-height:1.45">${E(d.notes)}</textarea>
     <h2 style="margin:18px 0 6px">Video</h2><input class="rin" type="url" inputmode="url" id="rvid" placeholder="Plak een link, bijvoorbeeld van YouTube" value="${E(d.video||'')}" autocapitalize="off" autocorrect="off">
     <p class="sub" style="margin:6px 4px 0;font-size:12px">Een videobestand past niet in de app. Met een link open je de video in je browser.</p>
     <p class="big" id="rtot" style="margin:14px 0 10px"></p>
@@ -153,6 +157,16 @@ function recipeEdit(d){
     $('rpor').oninput=()=>{d.por=$('rpor').value;tot()};
     $('rnotes').oninput=()=>d.notes=$('rnotes').value;
     $('rvid').oninput=()=>d.video=$('rvid').value;
+    const readText=async f=>{
+      if(!f) return; const st=t=>{const e=$('rtst');if(e)e.textContent=t};
+      try{
+        const t=await ocrNlText(f,st);
+        if(!t){st('Ik kon geen tekst lezen. Probeer een scherpere foto met meer licht.');return}
+        d.notes=(d.notes&&d.notes.trim()?d.notes.trim()+'\n\n':'')+t; draw(); $('rnotes').scrollIntoView({block:'center'}); toast('Tekst toegevoegd aan de bereiding. Controleer en pas aan.');
+      }catch(e){console.error(e);ocrNl=null;st('Lezen is niet gelukt. Controleer je internet voor de eerste keer, of probeer een andere foto.')}
+    };
+    $('rtcam').onclick=()=>$('rtf1').click(); $('rtlib').onclick=()=>$('rtf2').click();
+    $('rtf1').onchange=()=>readText($('rtf1').files[0]); $('rtf2').onchange=()=>readText($('rtf2').files[0]);
     const pick=async f=>{if(!f)return;try{d.img=await recPhoto(f);draw()}catch(e){toast('Deze foto kan ik niet lezen. Probeer een andere.')}};
     $('rcam').onclick=()=>$('rf1').click(); $('rlib').onclick=()=>$('rf2').click();
     $('rf1').onchange=()=>pick($('rf1').files[0]); $('rf2').onchange=()=>pick($('rf2').files[0]);
@@ -258,6 +272,15 @@ function parseRecipeText(text){
   return d;
 }
 let ocrNl=null;
+// leest Nederlandse tekst uit een foto; st(tekst) toont de voortgang
+async function ocrNlText(file,st){
+  st('Foto voorbereiden…');
+  if(!window.Tesseract) await loadScript('ocr/tesseract.min.js');
+  if(!ocrNl) ocrNl=await Tesseract.createWorker('nld',1,{workerPath:'ocr/worker.min.js',corePath:'ocr/core',langPath:'ocr/lang',gzip:true,
+    logger:m=>{ if(/loading/.test(m.status||'')) st('Taaldata laden…'); else if(m.status==='recognizing text') st('Tekst lezen… '+Math.round((m.progress||0)*100)+'%') }});
+  const r=await ocrNl.recognize(await prepImage(file));
+  return String(r.data.text||'').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+}
 function scanRecipeSheet(){
   openSheet(`<button class="linkbtn" id="rsback" style="padding:0 0 6px">‹ Alle recepten</button><h3 style="text-transform:none">Recept inscannen</h3>
   <p>Maak een foto van een recept uit een kookboek, tijdschrift of website. Ik lees de tekst en maak er een concept van dat je daarna kunt aanpassen. Het werkt het best met gedrukte tekst, goed licht en een rechte foto.</p>
@@ -268,13 +291,10 @@ function scanRecipeSheet(){
   const st=t=>{const e=$('rsstat');if(e)e.textContent=t};
   $('rsback').onclick=recipesSheet; $('rscam').onclick=()=>$('rsf1').click(); $('rslib').onclick=()=>$('rsf2').click();
   const run=async f=>{
-    if(!f) return; st('Foto voorbereiden…');
+    if(!f) return;
     try{
-      if(!window.Tesseract) await loadScript('ocr/tesseract.min.js');
-      if(!ocrNl) ocrNl=await Tesseract.createWorker('nld',1,{workerPath:'ocr/worker.min.js',corePath:'ocr/core',langPath:'ocr/lang',gzip:true,
-        logger:m=>{ if(/loading/.test(m.status||'')) st('Taaldata laden…'); else if(m.status==='recognizing text') st('Tekst lezen… '+Math.round((m.progress||0)*100)+'%') }});
-      const r=await ocrNl.recognize(await prepImage(f));
-      const d=parseRecipeText(r.data.text);
+      const text=await ocrNlText(f,st);
+      const d=parseRecipeText(text);
       if(!d.raw){st('Ik kon geen tekst lezen. Probeer een scherpere foto met meer licht.');return}
       recipeEdit(d);
     }catch(e){ console.error(e); ocrNl=null; st('Lezen is niet gelukt. Controleer je internet voor de eerste keer, of probeer een andere foto.') }
