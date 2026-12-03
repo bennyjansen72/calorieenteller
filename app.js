@@ -140,7 +140,7 @@ function submit(text){
   text=text.trim(); if(!text) return;
   const x=extractTime(text);
   if(trySport(x.text,x.t)) return;
-  let txt=x.text; const mealItems=[];
+  let txt=(typeof recipeLog==='function')?recipeLog(x.text,x.t):x.text; if(!txt.trim()) return; const mealItems=[];
   Object.keys(meals).sort((a,b)=>b.length-a.length).forEach(k=>{const re=new RegExp('(^| )'+norm(k).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'( |$)');if(re.test(norm(txt))){txt=norm(txt).replace(re,' ').trim();meals[k].items.forEach(it=>mealItems.push({...it,kcal:Math.round(it.k100*it.grams/100),amt:'',known:true,given:false}))}});
   const r=parse(txt);
   r.items=[...mealItems,...r.items];
@@ -292,7 +292,7 @@ async function scanStart(){
     $('scanmsg').textContent='Houd de streepjescode in het kader';
   }catch(e){ console.error(e); $('scanmsg').textContent='Geen toegang tot de camera. Kies een foto of typ de cijfers.'; }
 }
-$('scanbtn').onclick=scanStart; $('photobtn').onclick=mealSheet; $('askbtn').onclick=askSheet; $('scanx').onclick=scanStop;
+$('scanbtn').onclick=scanStart; $('photobtn').onclick=mealSheet; $('askbtn').onclick=askSheet; $('scanx').onclick=()=>{window.recipeScan=null;scanStop()};
 $('scango').onclick=()=>{const c=$('scancode').value.replace(/\D/g,'');if(c.length>=8){scanStop();handleScan(c)}};
 $('scanpic').onclick=()=>$('scanfile').click();
 $('scanfile').onchange=async()=>{
@@ -311,6 +311,7 @@ function handleScan(text){
     if(m) code=m[1];
   }
   if(code){ if(code.length===14&&code[0]==='0') code=code.slice(1); lookup(code); return; }
+  if(window.recipeScan){const cb=window.recipeScan;window.recipeScan=null;toast('Deze code bevat geen productnummer. Vul de waarden zelf in.');cb(null,null);return}
   const isUrl=/^https?:\/\//i.test(text);
   openSheet(`<h3>QR-code gelezen</h3><p>${isUrl?'Deze code bevat een webadres, maar geen productnummer. Ik kan die pagina niet vanuit de app openen om er calorieën uit te halen.':'Deze code bevat geen productnummer dat ik herken.'}</p>
   <p style="word-break:break-all;color:var(--tx);font-size:13px">${esc(text.slice(0,200))}</p>
@@ -332,6 +333,7 @@ async function lookup(code){
       if(j.status===1&&j.product){p=prodFrom(j.product)}
     }catch(e){ console.error(e) }
   }
+  if(window.recipeScan){const cb=window.recipeScan;window.recipeScan=null;cb(code,p||null);return}
   barcodeSheet(code,p||{name:'',kcal100:null,serving:null,sc:'m',missing:true});
 }
 function searchSheet(q0){
@@ -710,7 +712,7 @@ $('weekbtn').onclick=weekSheet;
 $('gear').onclick=menuSheet;
 
 // ---------- menu, back-up, maaltijden, diagnose ----------
-const KEYS=['entries','custom','workouts','plans','codes','prof','meals','last','steps','weights'];
+const KEYS=['entries','custom','workouts','plans','codes','prof','meals','last','steps','weights','recipes'];
 async function exportData(){
   const data={app:'calorieenteller',version:APP_VERSION,at:new Date().toISOString()};
   KEYS.forEach(k=>data[k]=load('cal.'+k,null));
@@ -731,13 +733,14 @@ function menuSheet(){
   const lb=+localStorage.getItem('cal.lastbackup')||0;
   openSheet(`<h3 style="text-transform:none">Menu</h3>
   <button class="btn mn" id="m1">Mijn gegevens</button>
+  <button class="btn mn" id="m2r">Mijn recepten</button>
   <button class="btn mn" id="m2">Mijn maaltijden</button>
   <button class="btn mn" id="m3">Back-up maken</button>
   <p class="sub" style="margin:-4px 0 10px">${lb?'Laatste back-up: '+new Date(lb).toLocaleDateString('nl-NL',{day:'numeric',month:'long'}):'Je hebt nog geen back-up gemaakt.'}</p>
   <button class="btn mn" id="m4">Back-up terugzetten</button><input type="file" id="m4f" accept=".json,application/json" hidden>
   <button class="btn mn" id="m5">Controleer mijn telefoon</button>
   <p class="sub" style="text-align:center;margin:10px 0 0">Versie ${APP_VERSION}</p>`);
-  $('m1').onclick=profileSheet; $('m2').onclick=mealsSheet; $('m5').onclick=diagSheet;
+  $('m1').onclick=profileSheet; $('m2r').onclick=recipesSheet; $('m2').onclick=mealsSheet; $('m5').onclick=diagSheet;
   $('m3').onclick=async()=>{if(await exportData()){toast('Back-up gemaakt. Bewaar het bestand veilig, bijvoorbeeld in iCloud Drive.');closeSheet()}};
   $('m4').onclick=()=>$('m4f').click(); $('m4f').onchange=()=>{if($('m4f').files[0])importData($('m4f').files[0])};
 }
