@@ -48,7 +48,7 @@ function recipesSheet(){
   openSheet(`<h3 style="text-transform:none">Mijn recepten</h3><p>${rs.length?'Tik op recepten om ze te kiezen en voeg ze in één keer toe aan je dagboek. Met › open je een recept.':'Maak een recept met ingrediënten. Je ziet de voedingswaarde per portie.'}</p>
   <div id="rlist">${rs.length?'':'<p class="sub">Nog geen recepten.</p>'}</div>
   <div class="pbtn" style="margin-top:8px"><button id="rnew">+ Nieuw recept</button><button id="rscan">📷 Foto inscannen</button></div>
-  <div class="stk" id="rbar" hidden><button class="btn" id="rall"></button></div>`);
+  <div class="stk" id="rbar" hidden><button class="btn" id="rall"></button><button class="linkbtn" id="rshop" style="width:100%;margin-top:4px"></button></div>`);
   const draw=()=>{
     $('rlist').innerHTML=rs.map(r=>{const t=recTotals(r),n=rsel[r.id];
       return `<div class="mrow rrow${n?' on':''}" data-id="${r.id}"><span class="rck">${n?'✓':''}</span>${safeImg(r.img)?`<img class="rth" src="${r.img}" alt="">`:''}<div class="rtx"><div class="h"><span>${esc(r.name)}</span><span>${Math.round(t.per.k)} kcal</span></div><span class="sub" style="margin:0">per portie · ${t.n} ${t.n===1?'portie':'porties'}</span>
@@ -56,6 +56,7 @@ function recipesSheet(){
     const sel=rs.filter(r=>rsel[r.id]), kc=sel.reduce((a,r)=>a+recTotals(r).per.k*rsel[r.id],0);
     $('rbar').hidden=!sel.length;
     $('rall').textContent=sel.length?`Voeg ${sel.length} ${sel.length===1?'recept':'recepten'} toe · ${Math.round(kc)} kcal`:'';
+    $('rshop').textContent=sel.length?`🛒 Ingrediënten van ${sel.length===1?'dit recept':'deze '+sel.length+' recepten'} op de boodschappenlijst`:'';
   };
   $('rlist').onclick=e=>{
     const v=e.target.closest('.rview'); if(v){recipeView(v.dataset.id);return}
@@ -65,6 +66,7 @@ function recipesSheet(){
     const row=e.target.closest('.rrow'); if(!row)return;
     const id=row.dataset.id; if(rsel[id])delete rsel[id]; else rsel[id]=1; draw();
   };
+  $('rshop').onclick=()=>{const sel=rs.filter(r=>rsel[r.id]);let c=0;sel.forEach(r=>c+=shopFromRecipe(r,r.por));rsel={};saveShop();toast(c+' ingrediënten op de boodschappenlijst gezet.');shopSheet()};
   $('rall').onclick=()=>{const items=rs.filter(r=>rsel[r.id]).map(r=>recipeItem(r,rsel[r.id]));rsel={};closeSheet();addItems(items)};
   $('rnew').onclick=()=>recipeEdit({id:rid(),name:'',por:'4',notes:'',ings:[blankIng()],isNew:true});
   $('rscan').onclick=scanRecipeSheet;
@@ -85,12 +87,16 @@ function recipeView(id,eat){
   <button class="btn" id="radd"></button>
   <h2 style="margin:18px 0 4px">Ingrediënten</h2>
   ${(r.ings||[]).map(i=>`<div class="mrow"><div class="h"><span>${esc(i.name)||'(zonder naam)'}</span><span>${Math.round(ingNut(i).k)} kcal</span></div><span class="sub" style="margin:0">${r1(rn(i.g))} g of ml</span></div>`).join('')}
+  <div class="shopbox"><div class="shr"><span>Boodschappen voor</span><div class="rstep"><button id="smin">−</button><b id="sn"></b><button id="splus">+</button></div></div><button class="btn sec2" id="rshop1">🛒 Op de boodschappenlijst zetten</button></div>
   ${(r.notes||(r.tpics||[]).some(safeImg))?`<h2 style="margin:18px 0 4px">Bereiding</h2>${r.notes?`<p style="white-space:pre-wrap;color:var(--tx);font-size:16px;line-height:1.5">${esc(r.notes)}</p>`:''}
   ${(r.tpics||[]).some(safeImg)?`<div class="tthumbs">${r.tpics.filter(safeImg).map((s,i)=>`<div class="tth"><img src="${s}" data-view alt="Foto ${i+1}"></div>`).join('')}</div><p class="sub" style="margin:2px 0 0;font-size:12px">Tik op een foto om hem schermvullend te bekijken.</p>`:''}`:''}
   ${vu?`<a class="btn vlink" href="${esc(vu)}" target="_blank" rel="noopener">▶ Bekijk video</a>`:''}
   <div class="pbtn"><button id="redit">Bewerken</button><button id="rdup">Dupliceren</button></div>
   <button class="btn del" id="rdel">Verwijderen</button>`);
   const upd=()=>{$('reat').textContent=fmt(eat)+(eat===1?' portie':' porties');$('radd').textContent='Voeg '+Math.round(t.per.k*eat)+' kcal toe aan het dagboek'};
+  let sn=Math.max(.5,rn(r.por)||1); const supd=()=>{$('sn').textContent=String(sn).replace('.',',')+(sn===1?' portie':' porties')}; supd();
+  $('splus').onclick=()=>{sn=Math.round((sn+1)*10)/10;supd()}; $('smin').onclick=()=>{if(sn>1){sn=Math.round((sn-1)*10)/10;supd()}};
+  $('rshop1').onclick=()=>{const c=shopFromRecipe(r,sn);saveShop();toast(c+' ingrediënten op de boodschappenlijst gezet.');shopSheet()};
   $('rback').onclick=recipesSheet;
   document.querySelectorAll('#sheet [data-view]').forEach(el=>el.onclick=()=>openViewer(el.getAttribute('src')));
   $('rplus').onclick=()=>{eat=Math.round((eat+.5)*10)/10;upd()};
@@ -255,7 +261,7 @@ function parseRecipeText(text){
     u=u?u.toLowerCase():''; let g='';
     if(n!=null&&u&&RU[u]) g=Math.round(n*RU[u]);
     else if(n!=null&&(!u||/^stuks?$/.test(u))){ const hit=findFood(norm(name)); if(hit&&hit.food[2]) g=Math.round(n*hit.food[2]); }
-    return {ing:{name:name.toLowerCase(),g:g===''?'':String(g),k:'',p:'',c:'',f:''},hasQty:n!=null};
+    return {ing:{name:name.toLowerCase(),g:g===''?'':String(g),k:'',p:'',c:'',f:'',...(['ml','cl','dl','l','liter'].includes(u)?{u:'ml'}:{})},hasQty:n!=null};
   };
   for(const l of lines){
     const por=l.match(/(\d+)\s*(personen|persoon|porties|portie)\b/i); if(por&&mode==='head'&&!d.porFound){d.por=por[1];d.porFound=true}

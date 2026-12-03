@@ -1,4 +1,4 @@
-const APP_VERSION='2.7';
+const APP_VERSION='2.8';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -236,8 +236,9 @@ let logRows=[], logReturn=false;
 function renderTiles(){
   const r=typeof recipes!=='undefined'?recipes.length:0, m=Object.keys(meals).length, t=(n,w)=>n?n+' '+(n===1?w[0]:w[1]):'nog geen';
   $('tilerecn').textContent=t(r,['recept','recepten']); $('tilemealn').textContent=t(m,['maaltijd','maaltijden']);
+  const sh=typeof shop!=='undefined'?shop.filter(i=>!i.done).length:0; $('tileshopn').textContent=sh?sh+' nog te halen':'leeg';
 }
-$('tilerec').onclick=()=>recipesSheet(); $('tilemeal').onclick=()=>mealsSheet();
+$('tilerec').onclick=()=>recipesSheet(); $('tilemeal').onclick=()=>mealsSheet(); $('tileshop').onclick=()=>shopSheet();
 function render(){
   typeChips(); renderTiles();
   const k=dkey(day), today=dkey(new Date()), list=entries.filter(e=>e.d===k).sort((a,b)=>a.t-b.t);
@@ -751,7 +752,7 @@ $('weekbtn').onclick=weekSheet;
 $('gear').onclick=menuSheet;
 
 // ---------- menu, back-up, maaltijden, diagnose ----------
-const KEYS=['entries','custom','workouts','plans','codes','prof','meals','last','steps','weights','recipes'];
+const KEYS=['entries','custom','workouts','plans','codes','prof','meals','last','steps','weights','recipes','shop'];
 async function exportData(){
   const data={app:'calorieenteller',version:APP_VERSION,at:new Date().toISOString()};
   KEYS.forEach(k=>data[k]=load('cal.'+k,null));

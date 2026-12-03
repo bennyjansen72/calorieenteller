@@ -116,6 +116,26 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   const ringn=(await p.$$eval('#rings [data-f=name]',e=>e.map(x=>x.value.toLowerCase()))).join(' ');
   assert(rname.includes('pannenkoeken'),'naam gelezen uit slechte foto: '+rname);
   assert(ringn.includes('bloem')&&ringn.includes('melk'),'ingrediënten gelezen uit slechte foto: '+ringn);
+  // boodschappenlijst
+  await p.reload();
+  assert((await p.textContent('#tileshopn')).includes('leeg'),'lijst begint leeg');
+  await p.click('#tileshop');await p.fill('#shin','brood');await p.press('#shin','Enter');
+  assert(await p.isVisible('.srow:has-text("brood")'),'item toegevoegd');
+  await p.click('.srow:has-text("brood")');assert(await p.isVisible('.srow.done'),'afgevinkt');
+  await p.click('#shclear');assert(!(await p.isVisible('.srow')),'gehaald gewist');
+  await p.fill('#shin','kaas');await p.click('#shgo');await p.click('[data-del]');assert(!(await p.isVisible('.srow')),'geschrapt');
+  await p.click('#sx');
+  await p.evaluate(()=>{recipes=[{id:'a',name:'Pannenkoeken',por:'4',notes:'',ings:[{name:'bloem',g:'250',k:'350',p:'10',c:'73',f:'1'},{name:'melk',g:'500',k:'46',p:'3',c:'5',f:'2'}]},{id:'b',name:'Brood',por:'2',notes:'',ings:[{name:'bloem',g:'100',k:'350',p:'10',c:'73',f:'1'},{name:'zout',g:'',k:'0',p:'0',c:'0',f:'0'}]}];saveRecipes()});
+  await p.click('#tilerec');await p.click('.rview[data-id=a]');
+  await p.click('#splus');assert((await p.textContent('#sn')).includes('5'),'boodschappen voor 5 porties');
+  await p.click('#rshop1');
+  assert((await p.textContent('.srow:has-text("bloem")')).includes('313'),'bloem geschaald naar 5 porties (312,5 naar 313)');
+  await p.click('#sx');await p.click('#tilerec');
+  await p.click('.rrow[data-id=b] .rtx');await p.click('#rshop');
+  const bl=await p.textContent('.srow:has-text("bloem")');
+  assert(bl.includes('413'),'bloem opgeteld bij tweede recept: '+bl);
+  assert((await p.textContent('.srow:has-text("melk")')).includes('ml'),'melk in ml');
+  assert(await p.isVisible('.srow:has-text("zout")'),'ingredient zonder hoeveelheid ook op de lijst');
   assert.deepStrictEqual(errs,[]);
   console.log('Alle controles geslaagd');
   await b.close();srv.close();
