@@ -92,6 +92,30 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   assert.strictEqual(dr.n,'Pannenkoeken met appel');assert.strictEqual(dr.por,'4');
   assert.deepStrictEqual(dr.ings,[['bloem','250'],['melk','500'],['eieren','110'],['knoflook',''],['zout en peper','']]);
   assert(dr.notes.startsWith('1. Meng alles'));
+  // foto van de tekst bijvoegen en schermvullend bekijken
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC','base64');
+  await p.reload();await p.click('#tilerec');await p.click('#rnew');await p.fill('#rname','Erwtensoep');
+  await p.setInputFiles('#rtf3',{name:'t.png',mimeType:'image/png',buffer:png});await p.waitForSelector('#rtth .tth');
+  await p.fill('[data-f=name]','erwten');await p.fill('[data-f=g]','300');await p.fill('[data-f=k]','80');
+  await p.click('#rsave');
+  assert(await p.isVisible('.tthumbs .tth img'),'foto bij bereiding zichtbaar');
+  await p.click('.tthumbs .tth img');assert(await p.isVisible('.iview'),'foto schermvullend');
+  await p.click('.iview img');assert(await p.evaluate(()=>document.querySelector('.iview').classList.contains('zoom')),'inzoomen');
+  await p.click('.ix');assert(!(await p.isVisible('.iview')),'foto sluitbaar');
+  // tekst lezen uit een slechte foto: ongelijk licht, scheef, ruis
+  const photo=await p.evaluate(()=>{let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+    const W=1500,H=1500,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#d9d2c0';x.fillRect(0,0,W,H);
+    x.save();x.translate(W/2,H/2);x.rotate(3*Math.PI/180);x.translate(-W/2,-H/2);x.fillStyle='#2a2622';
+    [['bold 52px','Pannenkoeken met appel'],['31px','Voor 4 personen'],['bold 38px','Ingrediënten'],['31px','250 g bloem'],['31px','500 ml melk'],['31px','2 eieren'],['bold 38px','Bereiding'],['31px','1. Meng de bloem met de melk en de eieren.']].forEach(([f,t],i)=>{x.font=f+' Georgia, serif';x.fillText(t,110,140+i*80)});x.restore();
+    const g=x.createLinearGradient(0,0,W,0);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.55)');x.fillStyle=g;x.fillRect(0,0,W,H);
+    const im=x.getImageData(0,0,W,H),d=im.data;for(let i=0;i<d.length;i+=4){const n=(rnd()-.5)*45;d[i]+=n;d[i+1]+=n;d[i+2]+=n}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',.85)});
+  await p.reload();await p.click('#tilerec');await p.click('#rscan');
+  await p.setInputFiles('#rsf2',{name:'r.jpg',mimeType:'image/jpeg',buffer:Buffer.from(photo.split(',')[1],'base64')});
+  await p.waitForSelector('#rname',{timeout:120000});
+  const rname=(await p.inputValue('#rname')).toLowerCase();
+  const ringn=(await p.$$eval('#rings [data-f=name]',e=>e.map(x=>x.value.toLowerCase()))).join(' ');
+  assert(rname.includes('pannenkoeken'),'naam gelezen uit slechte foto: '+rname);
+  assert(ringn.includes('bloem')&&ringn.includes('melk'),'ingrediënten gelezen uit slechte foto: '+ringn);
   assert.deepStrictEqual(errs,[]);
   console.log('Alle controles geslaagd');
   await b.close();srv.close();
