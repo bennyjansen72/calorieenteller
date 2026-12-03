@@ -136,11 +136,36 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   assert(await p.isVisible('.srow:has-text("brood")'),'item toegevoegd');
   await p.click('.srow:has-text("brood")');assert(await p.isVisible('.srow.done'),'afgevinkt');
   await p.click('#shclear');assert(!(await p.isVisible('.srow')),'gehaald gewist');
-  await p.fill('#shin','kaas');await p.click('#shgo');await p.click('[data-del]');assert(!(await p.isVisible('.srow')),'geschrapt');
+  await p.fill('#shin','kaas');await p.click('#shgo');await p.click('[data-ed]');await p.click('#shdel');assert(!(await p.isVisible('.srow')),'geschrapt');
+  await p.click('#undo');assert(await p.isVisible('.srow:has-text("kaas")'),'verwijderen ongedaan maken');
+  await p.click('[data-ed]');await p.click('#shdel');
+  // afdelingen en hoeveelheden herkennen
+  for(const t of ['2 pakken melk','500 g gehakt','tomaten','pindakaas','6 eieren','wc-papier','iets raars'])await p.fill('#shin',t),await p.press('#shin','Enter');
+  const aisles=await p.$$eval('#shlist h2.aisle',e=>e.map(x=>x.textContent.replace(/\d+$/,'').trim()));
+  assert.deepStrictEqual(aisles,['🥦Groente en fruit','🥩Vlees, vis en vega','🥛Zuivel en eieren','🥣Ontbijt en beleg','🧴Drogisterij en huishouden','🛒Overig'],'afdelingen in looproute: '+aisles);
+  assert((await p.textContent('.srow:has-text("melk")')).includes('2×'),'2 pakken melk wordt 2×');
+  assert((await p.textContent('.srow:has-text("gehakt")')).includes('500 g'),'500 g gehakt');
+  await p.fill('#shin','1 pak melk');await p.press('#shin','Enter');
+  assert((await p.textContent('.srow:has-text("melk")')).includes('3×'),'melk opgeteld');
+  assert(await p.evaluate(()=>[guessAisle('kokosmelk'),guessAisle('olijfolie'),guessAisle('appelsap'),guessAisle('bloemkool'),guessAisle('bloem'),guessAisle('tomatenblokjes'),guessAisle('frietsaus'),guessAisle('ijsbergsla'),guessAisle('lasagnebladen')].join()==='pasta,bakken,dranken,groente,bakken,conserven,conserven,groente,pasta'),'afdeling raden');
+  // afdeling wijzigen wordt onthouden
+  await p.click('.srow:has-text("iets raars") [data-ed]');await p.click('#sha [data-a=snoep]');await p.fill('#shg','2');await p.click('#shok');
+  assert((await p.textContent('#shlist')).includes('Snoep, koek en chips'),'naar andere afdeling');
+  assert((await p.textContent('.srow:has-text("iets raars")')).includes('2×'),'hoeveelheid gewijzigd');
+  assert.strictEqual(await p.evaluate(()=>aisleFor('Iets raars')),'snoep','afdeling onthouden');
+  // afvinken: eerst het vinkje, daarna naar Gehaald; daarna staat het bij Vaak gehaald
+  await p.click('.srow:has-text("tomaten")');assert(await p.isVisible('.srow.done:has-text("tomaten")'),'vinkje meteen');
+  await p.waitForSelector('#shlist h2.hrow');assert(!(await p.isVisible('h2.aisle:has-text("Groente")')),'naar Gehaald');
+  await p.click('#shclear');await p.click('#undo');assert(await p.isVisible('#shlist h2.hrow'),'wissen ongedaan maken');
+  await p.click('#shclear');assert(await p.isVisible('#shsugc [data-n=tomaten]'),'vaak gehaald');
+  await p.click('#shsugc [data-n=tomaten]');assert(await p.isVisible('.srow:has-text("tomaten")'),'suggestie toegevoegd');
+  assert((await p.evaluate(()=>shopText())).includes('🥦 Groente en fruit\n- tomaten'),'gedeelde lijst per afdeling');
+  await p.evaluate(()=>{shop=[];saveShop();renderShop()});
   await p.evaluate(()=>{recipes=[{id:'a',name:'Pannenkoeken',por:'4',notes:'',ings:[{name:'bloem',g:'250',k:'350',p:'10',c:'73',f:'1'},{name:'melk',g:'500',k:'46',p:'3',c:'5',f:'2'}]},{id:'b',name:'Brood',por:'2',notes:'',ings:[{name:'bloem',g:'100',k:'350',p:'10',c:'73',f:'1'},{name:'zout',g:'',k:'0',p:'0',c:'0',f:'0'}]}];saveRecipes()});
   await p.click('#tab-recipes');await p.click('.rtile[data-id=a] .rtt');
   await p.click('#splus');assert((await p.textContent('#sn')).includes('5'),'boodschappen voor 5 porties');
-  await p.click('#rshop1');
+  await p.click('#rshop1');await p.click('#undo');assert(!(await p.isVisible('.srow')),'recept van de lijst ongedaan');
+  await p.click('#tab-recipes');await p.click('.rtile[data-id=a] .rtt');await p.click('#splus');await p.click('#rshop1');
   assert((await p.textContent('.srow:has-text("bloem")')).includes('313'),'bloem geschaald naar 5 porties (312,5 naar 313)');
   assert(p.url().endsWith('#boodschappen'),'naar de tab Boodschappen');await p.click('#tab-recipes');
   await p.click('.rtile[data-id=b] .rck');await p.click('#rshop');

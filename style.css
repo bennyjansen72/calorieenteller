@@ -500,3 +500,30 @@ body.cooking{overflow:hidden}
 .cnav button.pri{flex:1.6;background:var(--ac);color:var(--on-ac)}
 .cnav button:disabled{opacity:.35}
 .cnav .i{width:22px;height:22px;stroke-width:2.2}
+
+/* ---------- v3.3: boodschappen per afdeling ---------- */
+h2.aisle{display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:-.1px;font-size:17px;font-weight:650;color:var(--tx);margin:22px 6px 8px}
+h2.aisle .aem{font-size:20px;line-height:1;width:24px;text-align:center}
+h2.aisle .an{margin-left:auto;font-size:13px;font-weight:600;color:var(--mu);background:var(--in);border-radius:10px;min-width:22px;height:20px;padding:0 7px;display:inline-grid;place-items:center}
+#pg-shop h2.aisle:first-of-type{margin-top:12px}
+.shprog{height:4px;border-radius:2px;background:var(--in);margin:-4px 2px 14px;overflow:hidden}
+.shprog i{display:block;height:100%;background:var(--ac);border-radius:2px;transition:width .35s ease}
+.shsugl{font-size:13px;color:var(--mu);margin:0 4px 6px}
+#shsug .fchips{margin-bottom:6px}
+#shsug .fchips button .i{color:var(--ac2);width:14px;height:14px;stroke-width:2.4}
+#shlist .card{overflow:hidden}
+.srow{position:relative;background:var(--card);transition:transform .2s ease,opacity .2s ease}
+.srow.swiping{transition:none}
+.srow.gone{transform:translateX(-110%) !important;opacity:0}
+.srow::after{content:'Verwijder';position:absolute;left:100%;top:0;bottom:0;width:200px;margin-left:18px;background:var(--s);color:#fff;font-weight:600;font-size:15px;display:flex;align-items:center;padding-left:18px}
+.srow .rck{transition:background .15s,border-color .15s}
+.srow.done .rck .i{animation:pop .25s ease}
+@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
+.srow .sdel .i{width:20px;height:20px}
+.shf{width:100%;height:52px;border:0;border-radius:14px;background:var(--in);color:var(--tx);font-size:18px;padding:0 16px;margin-bottom:12px;outline:none}
+.shq{display:flex;gap:8px;align-items:flex-start}
+.shq .shf{flex:0 0 96px;text-align:center}
+.shq .seg{flex:1;margin:0 0 12px;flex-wrap:nowrap}
+.shq .seg button{height:52px;flex:1}
+#sha{margin-bottom:4px}
+#sha button{height:38px;font-size:14px}

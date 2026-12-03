@@ -1,19 +1,64 @@
 // ---------- boodschappenlijst ----------
-// Gebruikt helpers uit app.js en recipes.js ($, esc, norm, load, save, ic, toast, recipes, rn, r1, rid). Het scherm is de tab Boodschappen.
+// Gebruikt helpers uit app.js en recipes.js ($, esc, norm, load, save, ic, toast, recipes, rn, rid, findFood). Het scherm is de tab Boodschappen.
 let shop=load('cal.shop',[]);
+let aisleOf=load('cal.aisle',{});      // jouw eigen keuze van afdeling, per product
+let shopHist=load('cal.shophist',{});  // wat je vaak haalt, voor de suggesties
 const saveShop=()=>{try{save('cal.shop',shop)}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol.')} if(typeof renderCounts==='function')renderCounts()};
 const LIQUID=/\b(melk|water|olie|azijn|room|slagroom|bouillon|wijn|sap|yoghurt|yoghurt|vla|karnemelk|sojasaus|saus|bier|cola|limonade)\b/i;
 const unitOf=(name,u)=>u==='ml'||(!u&&LIQUID.test(name))?'ml':'g';
 function fmtAmt(g,u){
   if(!g) return '';
+  if(u==='st') return String(Math.round(g*10)/10).replace('.',',')+'×';
   if(g>=1000) return String(Math.round(g/100)/10).replace('.',',')+(u==='ml'?' l':' kg');
   return Math.round(g)+(u==='ml'?' ml':' g');
 }
+
+// ----- afdelingen, in de volgorde waarin je meestal door de supermarkt loopt -----
+const AISLES=[['groente','Groente en fruit','🥦'],['brood','Brood en gebak','🍞'],['vlees','Vlees, vis en vega','🥩'],['kaas','Kaas en vleeswaren','🧀'],['zuivel','Zuivel en eieren','🥛'],
+  ['ontbijt','Ontbijt en beleg','🥣'],['pasta','Pasta, rijst en wereldkeuken','🍝'],['conserven','Soepen, sauzen en conserven','🥫'],['bakken','Bakken, kruiden en olie','🧂'],
+  ['koffie','Koffie en thee','☕'],['snoep','Snoep, koek en chips','🍪'],['dranken','Dranken','🥤'],['diepvries','Diepvries','🧊'],['huishouden','Drogisterij en huishouden','🧴'],['overig','Overig','🛒']];
+const AISLE=Object.fromEntries(AISLES.map(a=>[a[0],a]));
+// de volgorde van deze regels telt: 'pindakaas' moet bij ontbijt landen voordat 'kaas' het pakt
+const AISLE_RX=[
+  ['huishouden',/wc ?papier|toiletpapier|keukenrol|keukenpapier|tissue|zakdoek|afwas|vaatwas|wasmiddel|wasverzachter|schoonmaak|reiniger|bleek|vuilniszak|afvalzak|tandpasta|tandenborstel|shampoo|conditioner|douche|zeep|deo|scheer|luier|billendoek|maandverband|tampon|pleister|paracetamol|ibuprofen|vitamine|batterij|\b(alu|aluminium|vershoud|huishoud)?folie\b|bakpapier|diepvrieszak|boterhamzak|kaars|spons|aansteker|lucifer|kattenvoer|hondenvoer|dierenvoer|kattenbak/],
+  ['diepvries',/diepvries|bevroren|roomijs|\bijs(je|jes)?\b|ijsblok|visstick|friet(?!saus)|patat(?!saus)|kroket|frikandel|bitterbal|pizza/],
+  ['ontbijt',/pindakaas|hagelslag|vlokken|\bjam\b|confituur|\bstroop\b|honing|chocopasta|nutella|muisjes|ontbijtkoek|peperkoek|cornflakes|muesli|granola|cruesli|havermout|brinta|ontbijtgranen|beschuit|cracker|rijstwafel|knackebro|speculoospasta|appelstroop/],
+  ['koffie',/koffie|espresso|cappuccino|\bthee|theezak|rooibos|kamille|cacao(?!poeder)/],
+  ['pasta',/pasta(?!saus)|spaghetti|macaroni|penne|fusilli|farfalle|tagliatelle|lasagne|\brijst|basmati|risotto|noedel|\bmie\b|\bbami|\bnasi|couscous|bulgur|quinoa|tortilla|wrap|taco|burrito|kokosmelk|sojasaus|ketjap|sambal|curry|boemboe|woksaus|teriyaki|gnocchi|tahin/],
+  ['conserven',/tomatenpuree|passata|tomatenblok|gepelde tomat|tomatensaus|pastasaus|soep(?!groente)|bouillon|\bblik|in blik|bruine bonen|witte bonen|kidneybonen|kikkererwt|linzen|spliterwt|\bmais\b|augurk|zilverui|olijven|kappertjes|appelmoes|mayo|ketchup|mosterd|saus\b|pesto|dressing|piccalilly/],
+  ['bakken',/\bbloem\b|meel\b|zelfrijzend|suiker|vanille|bakpoeder|\bgist\b|maizena|custard|cacaopoeder|chocoladedruppel|pannenkoekmix|pannenkoekenmix|olie\b|azijn|\bzout\b|\bpeper\b|kruiden(?!boter)|paprikapoeder|kaneel|nootmuskaat|oregano|kerrie|komijn|laurier|gedroogde|paneermeel|rozijnen|sesam/],
+  ['zuivel',/melk|yoghurt|kwark|skyr|\bvla\b|room\b|slagroom|kookroom|creme fraiche|boter|margarine|halvarine|\beieren|\bei\b|eitjes|toetje|pudding|kefir|chocomel|zuivel|griesmeel/],
+  ['kaas',/kaas|feta|mozzarella|parmez|parmigiano|ricotta|mascarpone|brie\b|camembert|gouda|\bham\b|achterham|salami|rookvlees|filet americain|leverworst|boterhamworst|cervelaat|chorizo|pate\b|smeerworst|hummus|gerookte zalm|zalm gerookt|beleg/],
+  ['vlees',/vlees|gehakt|\bkip|kippen|drumstick|biefstuk|steak|varken|speklap|\bspek\b|spekjes|bacon|worst|hamburger|schnitzel|karbonade|ossenhaas|\blam\b|lams|shoarma|gyros|kalkoen|\bvis|zalm|kabeljauw|tonijn|garnal|mossel|pangasius|tilapia|makreel|haring|tofu|tempeh|vega|falafel|schol|forel/],
+  ['brood',/brood|bolletje|stokbrood|croissant|krentenbol|pistolet|bagel|pita|naan|ciabatta|focaccia|taart|gebak|cake|muffin|tompouce|donut|stol\b/],
+  ['dranken',/sap\b|sappen|jus d orange|water\b|\bspa\b|frisdrank|\bcola|fanta|sprite|ice ?tea|limonade|siroop|ranja|\bbier|\bpils|wijn|prosecco|cava\b|champagne|energy|tonic|cassis|smoothie|kombucha|drinken/],
+  ['groente',/groente|fruit|appel|\bpeer|peren|banaan|bananen|sinaasappel|mandarijn|citroen|limoen|druif|druiven|aardbei|framboos|frambozen|bessen|\bbes\b|kiwi|mango|ananas|meloen|perzik|nectarine|pruim|avocado|tomaat|tomaten|cherrytomaat|komkommer|paprika|courgette|aubergine|\bui\b|\buien|uitje|sjalot|knoflook|prei|wortel|winterpeen|\bpeen|bloemkool|broccoli|spinazie|\bsla\b|ijsberg|rucola|veldsla|andijvie|boerenkool|zuurkool|spruit|witlof|\bkool|champignon|paddenstoel|sperzie|snijbonen|boontjes|doperwt|erwtjes|peultjes|aardappel|krieltjes|bieten|\bbiet|selderij|venkel|radijs|pompoen|asperge|gember|peterselie|bieslook|basilicum|koriander|\bmunt\b|dille|tauge|lente ?ui|bosui|pastinaak|rabarber|vijgen|dadels|granaatappel|salade|soepgroente|wokgroente|roerbak|kruidenmix vers|citroengras|rode peper|spitskool|knolselderij/],
+  ['snoep',/chips|nootjes|noten|pinda|cashew|amandel|walnoot|popcorn|chocola|\breep\b|snoep|\bdrop\b|winegum|koek|biscuit|stroopwafel|speculaas|zoutjes|toastjes|nacho|kauwgom|pepermunt/],
+];
+// productcategorie uit de calorielijst als laatste houvast
+const CAT_AISLE={brood:'brood',graan:'ontbijt',aardappel:'groente',groente:'groente',fruit:'groente',peulvrucht:'conserven',eiwit:'vlees',vis:'vlees',vlees:'vlees',zuivel:'zuivel',vet:'bakken',noten:'snoep',zoet:'snoep',snack:'snoep',fastfood:'diepvries',saus:'conserven',water:'dranken',koffie:'koffie',frisdrank:'dranken',sap:'dranken',alcohol:'dranken',light:'dranken'};
+function guessAisle(name){
+  const k=norm(String(name||'')); if(!k) return 'overig';
+  for(const [a,re] of AISLE_RX) if(re.test(k)) return a;
+  try{const h=typeof findFood==='function'&&findFood(k); if(h&&CAT_AISLE[h.food[5]]) return CAT_AISLE[h.food[5]]}catch(e){}
+  return 'overig';
+}
+const aisleFor=name=>{const own=aisleOf[norm(String(name||''))];return AISLE[own]?own:guessAisle(name)};
+
+// "500 g gehakt", "2 pakken melk", "6 eieren": hoeveelheid apart, de naam zonder verpakking
+function parseShop(t){
+  t=String(t||'').trim().replace(/\s+/g,' ');
+  let m=t.match(/^(\d+(?:[.,]\d+)?)\s*(kg|kilo|gram|gr|g|ml|cl|dl|liter|l)\.?\s+(.+)$/i);
+  if(m){const v=parseFloat(m[1].replace(',','.')),u=m[2].toLowerCase(),f={kg:1000,kilo:1000,cl:10,dl:100,liter:1000,l:1000}[u]||1;return {name:m[3],g:v*f,u:/^(ml|cl|dl|liter|l)$/.test(u)?'ml':'g'}}
+  m=t.match(/^(\d+(?:[.,]\d+)?)(?:\s*(?:x|×|keer))?\s+(?:(?:pak|pakken|pakje|pakjes|zak|zakken|zakje|zakjes|blik|blikken|blikje|blikjes|fles|flessen|flesje|flesjes|pot|potten|potje|potjes|doos|dozen|doosje|doosjes|bos|bossen|bosje|bosjes|krop|kroppen|stuk|stuks|bak|bakjes|bakje|net|netje|rol|rollen|tros|trossen)\s+)?(.+)$/i);
+  if(m&&!/^\d/.test(m[2])){const n=parseFloat(m[1].replace(',','.'));if(n>0&&n<100)return {name:m[2],g:n,u:'st'}}
+  return {name:t,g:null,u:''};
+}
 function shopAdd(name,g,u,src){
   name=String(name||'').trim(); if(!name) return false;
-  g=g?Math.round(g):null; const k=norm(name);
+  g=g?(u==='st'?Math.round(g*10)/10:Math.round(g)):null; const k=norm(name);
   const hit=shop.find(i=>!i.done&&norm(i.name)===k&&(i.g==null)===(g==null)&&(i.u||'')===(g==null?'':u||''));
-  if(hit){ if(g!=null) hit.g+=g; if(src&&!(hit.src||'').includes(src)) hit.src=hit.src?hit.src+', '+src:src; return true }
+  if(hit){ if(g!=null) hit.g=Math.round((hit.g+g)*10)/10; if(src&&!(hit.src||'').includes(src)) hit.src=hit.src?hit.src+', '+src:src; return true }
   shop.push({id:rid(),name,g,u:g!=null?u:'',src:src||'',done:false});
   return true;
 }
@@ -24,36 +69,92 @@ function shopFromRecipe(r,n){
     const g=rn(i.g)*f; shopAdd(i.name,g>0?g:null,unitOf(i.name,i.u),r.name); c++ });
   return c;
 }
-const shopText=()=>'Boodschappenlijst\n'+shop.filter(i=>!i.done).map(i=>'- '+i.name+(i.g?' ('+fmtAmt(i.g,i.u)+')':'')).join('\n');
+// ongedaan maken van iets dat de hele lijst verandert
+function shopUndo(before){ return ()=>{ shop=JSON.parse(before); saveShop(); if(typeof tab!=='undefined'&&tab==='shop'&&$('pg-detail').hidden) renderShop() } }
+// gehaald: onthoud het voor de suggesties "Vaak gehaald"
+function noteBought(i){ const k=norm(i.name); if(!k) return; const h=shopHist[k]||{name:i.name,n:0}; h.name=i.name; h.n++; h.t=Date.now(); shopHist[k]=h;
+  const ks=Object.keys(shopHist); if(ks.length>150) ks.sort((a,b)=>shopHist[a].t-shopHist[b].t).slice(0,ks.length-150).forEach(x=>delete shopHist[x]);
+  try{save('cal.shophist',shopHist)}catch(e){} }
+const byAisle=items=>AISLES.map(a=>[a,items.filter(i=>aisleFor(i.name)===a[0])]).filter(x=>x[1].length);
+const shopText=()=>'Boodschappenlijst\n'+byAisle(shop.filter(i=>!i.done)).map(([a,is])=>'\n'+a[2]+' '+a[1]+'\n'+is.map(i=>'- '+i.name+(i.g?' ('+fmtAmt(i.g,i.u)+')':'')).join('\n')).join('\n');
 
 function renderShop(){
-  const names=()=>[...new Set([...shop.map(i=>i.name),...(typeof recipes!=='undefined'?recipes:[]).flatMap(r=>(r.ings||[]).map(i=>i.name))].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'nl'));
+  const names=()=>[...new Set([...shop.map(i=>i.name),...Object.values(shopHist).map(h=>h.name),...(typeof recipes!=='undefined'?recipes:[]).flatMap(r=>(r.ings||[]).map(i=>i.name))].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'nl'));
   $('pg-shop').innerHTML=`<header class="lt"><div><small id="shcount"></small><h1>Boodschappen</h1></div><div class="acts"><button class="ib" id="shshare" aria-label="Deel lijst">${ic('share')}</button></div></header>
   <div class="shopadd"><input class="rin" id="shin" type="text" list="shdl" placeholder="Wat moet je halen?" enterkeyhint="done" autocomplete="off" autocapitalize="sentences"><button id="shgo" aria-label="Toevoegen">${ic('plus')}</button></div>
   <datalist id="shdl">${names().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+  <div class="shprog" id="shprog" hidden><i></i></div>
+  <div id="shsug"></div>
   <div id="shlist"></div>`;
+  let redrawT=null, lastSwipe=0;
+  const row=i=>{const sub=[i.g?fmtAmt(i.g,i.u):'',i.src?'voor '+esc(i.src):''].filter(Boolean).join(' · ');
+    return `<div class="srow${i.done?' done':''}" data-id="${i.id}" role="button" aria-pressed="${i.done}"><span class="rck">${ic('check')}</span><div class="stx"><b>${esc(i.name)}</b>${sub?`<small>${sub}</small>`:''}</div><button class="sdel" data-ed="${i.id}" aria-label="Wijzig ${esc(i.name)}">${ic('more')}</button></div>`};
   const draw=()=>{
+    clearTimeout(redrawT);
     const todo=shop.filter(i=>!i.done), done=shop.filter(i=>i.done);
-    $('shcount').textContent=shop.length?(todo.length?todo.length+' nog te halen':'Alles gehaald'):'Lijst is leeg';
-    const row=i=>`<div class="srow${i.done?' done':''}" data-id="${i.id}"><span class="rck">${ic('check')}</span><div class="stx"><b>${esc(i.name)}</b>${(i.g||i.src)?`<small>${[i.g?fmtAmt(i.g,i.u):'',i.src?'voor '+esc(i.src):''].filter(Boolean).join(' · ')}</small>`:''}</div><button class="sdel" data-del="${i.id}" aria-label="Verwijder ${esc(i.name)}">${ic('x')}</button></div>`;
-    $('shlist').innerHTML=(!shop.length?`<div class="card emptyst"><div class="eic">${ic('cart')}</div><b>Je lijst is leeg</b><p>Typ hierboven wat je nodig hebt, of zet de ingrediënten van een recept op de lijst.</p><div class="pbtn"><button id="shrec">${ic('book')}Naar mijn recepten</button></div></div>`:'')
-      +(todo.length?`<div class="card">${todo.map(row).join('')}</div>`:(shop.length?`<div class="card emptyst"><div class="eic">${ic('check')}</div><b>Alles gehaald</b><p>Goed gedaan. Wis de gehaalde boodschappen om opnieuw te beginnen.</p></div>`:''))
-      +(done.length?`<h2 class="hrow">Gehaald (${done.length})<button class="linkbtn" id="shclear">Wis gehaald</button></h2><div class="card">${done.map(row).join('')}</div>`:'');
+    $('shcount').textContent=shop.length?(todo.length?todo.length+' nog te halen':'Alles gehaald'):'';
+    $('shprog').hidden=!done.length||!todo.length; $('shprog').firstElementChild.style.width=(shop.length?done.length/shop.length*100:0)+'%';
+    // suggesties: wat je vaak haalt en nu niet op de lijst staat
+    const onList=new Set(todo.map(i=>norm(i.name)));
+    const sug=Object.entries(shopHist).filter(([k,h])=>!onList.has(k)&&h.n>=1).sort((a,b)=>b[1].n-a[1].n||b[1].t-a[1].t).slice(0,10).map(x=>x[1].name);
+    $('shsug').innerHTML=sug.length?`<p class="shsugl">Vaak gehaald</p><div class="fchips" id="shsugc">${sug.map(n=>`<button data-n="${esc(n)}">${ic('plus')}${esc(n)}</button>`).join('')}</div>`:'';
+    $('shlist').innerHTML=(!shop.length?`<div class="card emptyst"><div class="eic">${ic('cart')}</div><b>Je lijst is leeg</b><p>Typ hierboven wat je nodig hebt, bijvoorbeeld “2 pakken melk” of “500 g gehakt”, of zet de ingrediënten van een recept op de lijst. Alles komt vanzelf bij de goede afdeling.</p><div class="pbtn"><button id="shrec">${ic('book')}Naar mijn recepten</button></div></div>`:'')
+      +(todo.length?byAisle(todo).map(([a,is])=>`<h2 class="aisle"><span class="aem" aria-hidden="true">${a[2]}</span>${a[1]}<span class="an">${is.length}</span></h2><div class="card">${is.map(row).join('')}</div>`).join('')
+        :(shop.length?`<div class="card emptyst"><div class="eic">${ic('check')}</div><b>Alles gehaald</b><p>Goed gedaan. Wis de gehaalde boodschappen om opnieuw te beginnen.</p></div>`:''))
+      +(done.length?`<h2 class="hrow">Gehaald (${done.length})<button class="linkbtn" id="shclear">Wis gehaald</button></h2><div class="card">${done.map(row).join('')}</div>`:'')
+      +(todo.length?`<p class="note">Tik om af te vinken. Veeg naar links om te verwijderen.</p>`:'');
     if($('shrec')) $('shrec').onclick=()=>showTab('recipes');
-    if($('shclear')) $('shclear').onclick=()=>{shop=shop.filter(i=>!i.done);saveShop();draw()};
+    if($('shclear')) $('shclear').onclick=()=>{const b=JSON.stringify(shop),n=done.length;shop=shop.filter(i=>!i.done);saveShop();draw();toast(n+(n===1?' gehaald product':' gehaalde producten')+' gewist.',shopUndo(b))};
+    if($('shsugc')) $('shsugc').onclick=e=>{const b=e.target.closest('button');if(!b)return;shopAdd(b.dataset.n,null,'','');saveShop();draw()};
     $('shshare').disabled=!todo.length;
   };
-  const add=()=>{const v=$('shin').value; if(!shopAdd(v,null,'','')) return; $('shin').value=''; saveShop(); draw(); $('shin').focus()};
+  const add=()=>{const p=parseShop($('shin').value); if(!shopAdd(p.name,p.g,p.u,'')) return; $('shin').value=''; saveShop(); draw(); $('shin').focus()};
+  const del=id=>{const b=JSON.stringify(shop),it=shop.find(i=>i.id===id);if(!it)return;shop=shop.filter(i=>i.id!==id);saveShop();draw();toast(it.name.charAt(0).toUpperCase()+it.name.slice(1)+' verwijderd.',shopUndo(b))};
   $('shgo').onclick=add; $('shin').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add()}};
-  $('shlist').onclick=e=>{
-    const d=e.target.closest('[data-del]'); if(d){shop=shop.filter(i=>i.id!==d.dataset.del);saveShop();draw();return}
-    const r=e.target.closest('.srow'); if(!r) return; const it=shop.find(i=>i.id===r.dataset.id); if(it){it.done=!it.done;saveShop();draw()}
+  const list=$('shlist');
+  list.onclick=e=>{
+    if(Date.now()-lastSwipe<400) return;
+    const ed=e.target.closest('[data-ed]'); if(ed){shopEdit(ed.dataset.ed,draw,del);return}
+    const r=e.target.closest('.srow'); if(!r) return; const it=shop.find(i=>i.id===r.dataset.id); if(!it) return;
+    it.done=!it.done; if(it.done) noteBought(it); saveShop();
+    // eerst het vinkje laten zien, dan pas verplaatsen naar Gehaald
+    r.classList.toggle('done',it.done); r.setAttribute('aria-pressed',it.done); clearTimeout(redrawT); redrawT=setTimeout(draw,450);
   };
+  // vegen naar links verwijdert een product
+  let sw=null;
+  list.addEventListener('touchstart',e=>{const r=e.target.closest('.srow');sw=r?{r,x:e.touches[0].clientX,y:e.touches[0].clientY,dx:0,lock:null}:null},{passive:true});
+  list.addEventListener('touchmove',e=>{if(!sw)return;const dx=e.touches[0].clientX-sw.x,dy=e.touches[0].clientY-sw.y;
+    if(sw.lock==null&&(Math.abs(dx)>10||Math.abs(dy)>10))sw.lock=Math.abs(dx)>Math.abs(dy)?'x':'y';
+    if(sw.lock!=='x')return;sw.dx=Math.min(0,dx);sw.r.classList.add('swiping');sw.r.style.transform=`translateX(${sw.dx}px)`},{passive:true});
+  const endSwipe=()=>{if(!sw)return;const {r,dx,lock}=sw;sw=null;if(lock!=='x')return;lastSwipe=Date.now();r.classList.remove('swiping');
+    if(dx<-Math.min(110,r.offsetWidth*.35)){r.classList.add('gone');setTimeout(()=>del(r.dataset.id),180)}else r.style.transform=''};
+  list.addEventListener('touchend',endSwipe); list.addEventListener('touchcancel',endSwipe);
   $('shshare').onclick=async()=>{
     const t=shopText();
     try{ if(navigator.share){await navigator.share({title:'Boodschappenlijst',text:t});return} }catch(e){ if(e.name==='AbortError') return }
     try{await navigator.clipboard.writeText(t);toast('Lijst gekopieerd. Plak hem in een bericht.')}catch(e){toast('Delen lukt hier niet.')}
   };
   draw();
+}
+// een product wijzigen: naam, hoeveelheid en afdeling (die onthoud ik voor de volgende keer)
+function shopEdit(id,redraw,del){
+  const it=shop.find(i=>i.id===id); if(!it) return;
+  let a=aisleFor(it.name), u=it.u||'st';
+  const amt=it.g?String(it.g).replace('.',','):'';
+  openSheet(`<h3 style="text-transform:none">Wijzigen</h3><p>Pas het product aan, of zet het bij een andere afdeling.</p>
+  <label for="shn">Product</label><input type="text" id="shn" class="shf" value="${esc(it.name)}" autocomplete="off">
+  <label for="shg">Hoeveelheid</label><div class="shq"><input type="text" inputmode="decimal" id="shg" class="shf" value="${amt}" placeholder="—"><div class="seg" id="shu">${[['st','stuks'],['g','gram'],['ml','ml']].map(([k,l])=>`<button data-u="${k}" class="${u===k?'sel':''}">${l}</button>`).join('')}</div></div>
+  <label>Afdeling</label><div class="fchips wrap" id="sha">${AISLES.map(x=>`<button data-a="${x[0]}" class="${a===x[0]?'on':''}">${x[2]} ${x[1]}</button>`).join('')}</div>
+  <button class="btn" id="shok" style="margin-top:16px">Bewaren</button><button class="btn del" id="shdel">Verwijderen</button>`);
+  $('shu').onclick=e=>{const b=e.target.closest('button');if(!b)return;u=b.dataset.u;[...$('shu').children].forEach(x=>x.classList.toggle('sel',x===b))};
+  $('sha').onclick=e=>{const b=e.target.closest('button');if(!b)return;a=b.dataset.a;[...$('sha').children].forEach(x=>x.classList.toggle('on',x===b))};
+  $('shok').onclick=()=>{
+    const n=$('shn').value.trim().replace(/\s+/g,' '); if(!n){$('shn').focus();return}
+    const g=parseFloat($('shg').value.replace(',','.'));
+    it.name=n; it.g=g>0?(u==='st'?Math.round(g*10)/10:Math.round(g)):null; it.u=it.g?u:'';
+    const k=norm(n); if(a===guessAisle(n)) delete aisleOf[k]; else aisleOf[k]=a; save('cal.aisle',aisleOf);
+    saveShop(); closeSheet(); redraw();
+  };
+  $('shdel').onclick=()=>{closeSheet();del(id)};
 }
 function shopSheet(){ showTab('shop') }
