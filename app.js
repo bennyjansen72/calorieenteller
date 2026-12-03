@@ -1,4 +1,4 @@
-const APP_VERSION='3.2';
+const APP_VERSION='3.3';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -10,6 +10,7 @@ const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
 const ICONS={
   plus:'<path d="M12 5v14M5 12h14"/>', x:'<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>', check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   chevL:'<path d="M15 5l-7 7 7 7"/>', chevR:'<path d="M9 5l7 7-7 7"/>',
+  more:'<circle class="fill" cx="5.5" cy="12" r="1.7"/><circle class="fill" cx="12" cy="12" r="1.7"/><circle class="fill" cx="18.5" cy="12" r="1.7"/>',
   camera:'<path d="M3.5 8.5A2.5 2.5 0 0 1 6 6h1.8l1.6-2h5.2l1.6 2H18a2.5 2.5 0 0 1 2.5 2.5v9A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z"/><circle cx="12" cy="13" r="3.6"/>',
   image:'<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.7"/><path d="M20.5 15.5l-4.8-4.8L6 19.5"/>',
   scan:'<path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H8M16 4h1.5A2.5 2.5 0 0 1 20 6.5V8M20 16v1.5a2.5 2.5 0 0 1-2.5 2.5H16M8 20H6.5A2.5 2.5 0 0 1 4 17.5V16M8 9h8M8 12h8M8 15h5"/>',
@@ -258,7 +259,7 @@ function edit(id){
     $('emin').onclick=()=>{if(e.count>1)upd(e.count-1);else if(e.count>.5)upd(.5)};
   }
   $('eok').onclick=()=>{const k=parseInt($('ek').value);if(k>=0){if(e.m&&e.kcal>0&&k!==e.kcal){const f=k/e.kcal;e.m={p:+(e.m.p*f).toFixed(1),c:+(e.m.c*f).toFixed(1),f:+(e.m.f*f).toFixed(1)}}e.kcal=k}const nn=$('en').value.trim();if(nn)e.name=nn;setTime(e,$('et').value);if(mo)e.mo=mo;save('cal.entries',entries);render();closeSheet();backToLog()};
-  $('edel').onclick=()=>{entries=entries.filter(x=>x!==e);save('cal.entries',entries);render();closeSheet();backToLog()};
+  $('edel').onclick=()=>{entries=entries.filter(x=>x!==e);save('cal.entries',entries);render();closeSheet();backToLog();toast(e.name.charAt(0).toUpperCase()+e.name.slice(1)+' verwijderd.',()=>{entries.push(e);save('cal.entries',entries);render()})};
 }
 let sheetT=0;
 function openSheet(h){clearTimeout(sheetT);$('sheet').innerHTML='<div class="grab"></div><button class="xbtn" id="sx" aria-label="Sluiten">'+ic('x')+'</button>'+h;$('sheetbg').classList.remove('out');$('sheetbg').classList.add('show');$('sheet').scrollTop=0;$('sx').onclick=()=>{closeSheet();pending=null}}

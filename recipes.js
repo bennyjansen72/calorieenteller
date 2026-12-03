@@ -104,7 +104,7 @@ function renderRecipes(){
     if(e.target.closest('.rck')){ if(rsel[id])delete rsel[id]; else rsel[id]=1; draw(); return }
     recipeView(id);
   };
-  $('rshop').onclick=()=>{const sel=recipes.filter(r=>rsel[r.id]);let c=0;sel.forEach(r=>c+=shopFromRecipe(r,r.por));rsel={};saveShop();toast(c+' ingrediënten op de boodschappenlijst gezet.');showTab('shop',{top:true})};
+  $('rshop').onclick=()=>{const b=JSON.stringify(shop),sel=recipes.filter(r=>rsel[r.id]);let c=0;sel.forEach(r=>c+=shopFromRecipe(r,r.por));rsel={};saveShop();showTab('shop',{top:true});toast(c+' ingrediënten op de boodschappenlijst gezet.',shopUndo(b))};
   $('rall').onclick=()=>{const items=recipes.filter(r=>rsel[r.id]).map(r=>recipeItem(r,rsel[r.id]));rsel={};showTab('today',{top:true});addItems(items)};
   draw();
 }
@@ -168,7 +168,7 @@ function recipeView(id,eat){
     $('ingrows').classList.toggle('scaled',sn!==por)};
   supd();
   $('splus').onclick=()=>{sn=Math.round((sn+1)*10)/10;supd()}; $('smin').onclick=()=>{if(sn>1){sn=Math.round((sn-1)*10)/10;supd()}};
-  $('rshop1').onclick=()=>{const c=shopFromRecipe(r,sn);saveShop();toast(c+' ingrediënten op de boodschappenlijst gezet.');showTab('shop',{top:true})};
+  $('rshop1').onclick=()=>{const b=JSON.stringify(shop),c=shopFromRecipe(r,sn);saveShop();showTab('shop',{top:true});toast(c+' ingrediënten op de boodschappenlijst gezet.',shopUndo(b))};
   if($('rcook')) $('rcook').onclick=()=>cookMode(r,sn);
   $('rfav').onclick=()=>{r.fav=!r.fav;if(!r.fav)delete r.fav;saveRecipes();const b=$('rfav');b.classList.toggle('on',!!r.fav);b.setAttribute('aria-pressed',!!r.fav);b.setAttribute('aria-label',r.fav?'Geen favoriet meer':'Maak favoriet');toast(r.fav?'Bewaard bij je favorieten.':'Niet meer bij je favorieten.')};
   $('rback').onclick=()=>showTab('recipes',{anim:'pop'});
