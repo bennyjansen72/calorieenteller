@@ -5,7 +5,7 @@ const rn=v=>{const n=parseFloat(String(v==null?'':v).replace(',','.'));return is
 const r1=n=>String(Math.round(n*10)/10).replace('.',',');
 const E=v=>esc(String(v==null?'':v));
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const saveRecipes=()=>{try{save('cal.recipes',recipes);return true}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol. Maak een back-up en verwijder een foto.');return false}};
+const saveRecipes=()=>{try{save('cal.recipes',recipes);if(typeof renderTiles==='function')renderTiles();return true}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol. Maak een back-up en verwijder een foto.');return false}};
 // foto's worden verkleind en als tekst bewaard; video's zijn een link (een videobestand past niet in de opslag van de app)
 const safeImg=s=>typeof s==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(s)?s:'';
 function safeUrl(u){try{const x=new URL(/^https?:\/\//i.test(String(u).trim())?String(u).trim():'https://'+String(u).trim());return /^https?:$/.test(x.protocol)&&x.hostname.includes('.')?x.href:''}catch(e){return ''}}

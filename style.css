@@ -189,3 +189,9 @@ button{font-family:inherit}
 .rempty span{font-size:34px}.rempty p{margin:2px 0 10px !important}
 .vlink{display:block;text-align:center;text-decoration:none;line-height:52px;height:52px;margin:16px 0 0;background:var(--in);color:var(--tx);box-shadow:none}
 .rrow .h span:first-child{text-transform:none}
+
+/* tegels voor recepten en maaltijden op het startscherm */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.tile{display:flex;flex-direction:column;align-items:flex-start;gap:3px;border:0;text-align:left;font-family:inherit;color:var(--tx);padding:14px 16px;margin:0}
+.tile b{font-size:16px;margin-top:8px}.tile small{color:var(--mu);font-size:13px}
+.tile .ico::after{display:none}
