@@ -158,6 +158,22 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   assert(asked&&await p.isVisible('#rname'),'niet weg zonder bevestiging');
   p.once('dialog',d=>d.accept());await p.click('#rback');assert(await p.isVisible('#redit'),'na bevestigen terug naar het recept');
   assert.strictEqual(await p.evaluate(()=>recipes.find(r=>r.id==='a').name),'Pannenkoeken','niets bewaard');
+  // Vandaag: ring met dagdoel, maaltijden per moment en de plusknop
+  await p.click('#tab-today');
+  await p.evaluate(()=>{prof.goal=5000;save('cal.prof',prof);render()});
+  assert((await p.textContent('#ringl')).includes('te gaan'),'ring rekent met dagdoel');
+  await p.evaluate(()=>{prof.goal=10;save('cal.prof',prof);render()});
+  assert((await p.textContent('#ringl')).includes('boven je doel')&&await p.evaluate(()=>$('ringprg').classList.contains('over')),'ring boven doel');
+  await p.click('[data-add=diner]');assert(await p.isVisible('#motag'),'label avondeten in de balk');
+  await send('een appel');if(await p.isVisible('#qok'))await p.click('#qok');
+  assert(!(await p.isVisible('#motag')),'label weg na toevoegen');
+  assert((await p.textContent('.mom[data-mo=diner]')).toLowerCase().includes('appel'),'appel bij avondeten');
+  await p.click('.mom[data-mo=diner] .t');assert(await p.isVisible('#logrows .row'),'moment opent');
+  await p.click('#logrows .row');await p.click('#emo [data-m=snack]');await p.click('#eok');await p.waitForTimeout(400);
+  assert(await p.isVisible('text=Nog niets genoteerd'),'terug naar avondeten, nu leeg');await p.click('#sx');
+  assert((await p.textContent('.mom[data-mo=snack]')).toLowerCase().includes('appel'),'verplaatst naar tussendoor');
+  await p.click('#addbtn');assert(await p.isVisible('#ad-scan'),'plusknop toont de opties');
+  await p.click('#ad-rec');assert(await p.isVisible('#pg-recipes'),'recept kiezen via de plusknop');
   assert.deepStrictEqual(errs,[]);
   console.log('Alle controles geslaagd');
   await b.close();srv.close();

@@ -1,4 +1,4 @@
-const APP_VERSION='3.0';
+const APP_VERSION='3.1';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -25,6 +25,12 @@ const ICONS={
   chat:'<path d="M20 11.5a8 8 0 0 1-11.7 7.1L4 19.8l1.2-4A8 8 0 1 1 20 11.5z"/>', shield:'<path d="M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5-4.3-1.5-7.5-5-7.5-9.5V6z"/><path d="M8.8 12l2.2 2.2 4.3-4.4"/>',
   down:'<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>', up:'<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14"/>',
   mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>', bolt:'<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>',
+  sunrise:'<path d="M7 17a5 5 0 0 1 10 0M12 6.5V9M5.3 10.3l1.8 1.8M18.7 10.3l-1.8 1.8M3.5 17h17M8 20.5h8"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
+  moon:'<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
+  apple:'<path d="M12 7.5c-1.4-1-3-1.3-4.4-.8C5 7.6 4 10.5 4.8 13.8c.8 3.4 3 6.7 5.2 6.7.8 0 1.3-.4 2-.4s1.2.4 2 .4c2.2 0 4.4-3.3 5.2-6.7.8-3.3-.2-6.2-2.8-7.1-1.4-.5-3-.2-4.4.8zM12 7.5c0-2 1-3.5 3-4"/>',
+  steps:'<path d="M8.5 3.5c1.6 0 2.5 1.8 2.5 4s-.7 4-2.5 4S6 9.7 6 7.5s1-4 2.5-4zM6.5 14.5h4l-.3 2.3a1.9 1.9 0 0 1-3.8-.2zM15.5 6.5c1.6 0 2.5 1.8 2.5 4s-.7 4-2.5 4-2.5-1.8-2.5-4 1-4 2.5-4zM13.5 17.5h4l-.3 2.3a1.9 1.9 0 0 1-3.8-.2z"/>',
+  barcode:'<path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H8M16 4h1.5A2.5 2.5 0 0 1 20 6.5V8M20 16v1.5a2.5 2.5 0 0 1-2.5 2.5H16M8 20H6.5A2.5 2.5 0 0 1 4 17.5V16M8 8.5v7M11 8.5v7M14 8.5v7M16.5 8.5v7"/>',
   flame:'<path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.4 2.5-5.6 3.6-8.3.4 1.6 1.3 2.6 2.4 3.1C11.6 6.5 13 4.4 15 3c.2 2.8 1.6 4.4 2.6 6 .9 1.5 1.4 3 1.4 4.6C19 18 16 21 12 21z"/>'
 };
 const ic=(n,c)=>'<svg class="i'+(c?' '+c:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[n]||'')+'</svg>';
@@ -141,10 +147,26 @@ function extractTime(raw){
   }
   return {text:t.replace(/\s+/g,' ').trim(),t:ts};
 }
+// ---------- momenten van de dag: ontbijt, lunch, avondeten, tussendoor ----------
+const MOMENTS=[['ontbijt','Ontbijt','sunrise','#f08c00'],['lunch','Lunch','sun','#d4a000'],['diner','Avondeten','moon','#5e5ce6'],['snack','Tussendoor','apple','#2fa84f']];
+const MOQ={ontbijt:1,lunch:1,diner:1,snack:1};
+// een regel hoort bij het moment dat je koos, anders bij de tijd waarop je het at
+function momentOf(e){
+  if(e.mo&&MOQ[e.mo]) return e.mo;
+  const d=new Date(e.t), m=d.getHours()*60+d.getMinutes();
+  return m>=240&&m<630?'ontbijt':m>=690&&m<870?'lunch':m>=1020&&m<1290?'diner':'snack';
+}
+let addMoment=null;
+// na + bij een maaltijd gaat wat je daarna invoert naar dat moment; het label in de balk laat zien waarheen
+function setMoment(k){
+  addMoment=MOQ[k]?k:null; const tag=$('motag'), m=MOMENTS.find(x=>x[0]===addMoment);
+  tag.hidden=!m; tag.innerHTML=m?esc(m[1])+ic('x'):''; $('txt').placeholder=m?'Wat at je?':'Wat heb je gegeten?';
+  if(m) $('txt').focus();
+}
 function addItems(items,tm,img){
   const t=tm||stamp(), ids=[];
-  items.forEach((it,i)=>{const e={id:Date.now()+i+Math.random(),d:dkey(day),t:t+i,name:it.name,amt:it.amt,kcal:it.kcal,sc:it.sc,cat:it.cat,count:it.count??null,unit:it.unit??null,per:it.per??null,liq:it.liq??null};const mm=it.m||(it.m100&&it.k100>=0?(it.k100>0?{p:+(it.m100[0]*it.kcal/it.k100).toFixed(1),c:+(it.m100[1]*it.kcal/it.k100).toFixed(1),f:+(it.m100[2]*it.kcal/it.k100).toFixed(1)}:{p:0,c:0,f:0}):macros(it.kcal,it.cat,it.name));if(mm)e.m=mm;if(img)e.img=img;entries.push(e);ids.push(e.id)});
-  save('cal.entries',entries); lastAdded=ids; render();
+  items.forEach((it,i)=>{const e={id:Date.now()+i+Math.random(),d:dkey(day),t:t+i,name:it.name,amt:it.amt,kcal:it.kcal,sc:it.sc,cat:it.cat,count:it.count??null,unit:it.unit??null,per:it.per??null,liq:it.liq??null};const mm=it.m||(it.m100&&it.k100>=0?(it.k100>0?{p:+(it.m100[0]*it.kcal/it.k100).toFixed(1),c:+(it.m100[1]*it.kcal/it.k100).toFixed(1),f:+(it.m100[2]*it.kcal/it.k100).toFixed(1)}:{p:0,c:0,f:0}):macros(it.kcal,it.cat,it.name));if(mm)e.m=mm;if(img)e.img=img;if(addMoment)e.mo=addMoment;entries.push(e);ids.push(e.id)});
+  save('cal.entries',entries); lastAdded=ids; if(addMoment)setMoment(null); render();
   const k=items.reduce((a,b)=>a+b.kcal,0), hm=new Date(t).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
   toast(items.map(i=>i.name).join(', ')+' · '+k+' kcal · '+hm);
 }
@@ -220,13 +242,16 @@ function edit(id){
   ${per!=null?`<div class="step"><button id="emin">−</button><b id="ecnt">${e.count}×</b><button id="eplus">+</button></div>`:''}
   <input type="number" id="ek" inputmode="numeric" value="${e.kcal}">
   <label>Tijd</label><input type="time" id="et" value="${hm(e.t)}">
+  <label>Hoort bij</label><div class="seg four" id="emo">${MOMENTS.map(([k,l])=>`<button data-m="${k}" class="${momentOf(e)===k?'sel':''}">${l}</button>`).join('')}</div>
   <button class="btn" id="eok">Opslaan</button><button class="btn del" id="edel">Verwijderen</button>`);
+  let mo=null;
+  $('emo').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;mo=b.dataset.m;[...$('emo').children].forEach(x=>x.classList.toggle('sel',x===b))};
   if(per!=null){
     const upd=n=>{const f=n/e.count;if(e.m)e.m={p:+(e.m.p*f).toFixed(1),c:+(e.m.c*f).toFixed(1),f:+(e.m.f*f).toFixed(1)};e.count=n;e.kcal=Math.round(per*n);e.amt=(n%1?String(n).replace('.',','):n)+' × '+e.unit+(e.per?' ('+Math.round(n*e.per)+(e.liq?' ml)':' g)'):'');$('ecnt').textContent=e.count+'×';$('eamt').textContent=e.amt;$('ek').value=e.kcal};
     $('eplus').onclick=()=>upd(e.count+1);
     $('emin').onclick=()=>{if(e.count>1)upd(e.count-1);else if(e.count>.5)upd(.5)};
   }
-  $('eok').onclick=()=>{const k=parseInt($('ek').value);if(k>=0){if(e.m&&e.kcal>0&&k!==e.kcal){const f=k/e.kcal;e.m={p:+(e.m.p*f).toFixed(1),c:+(e.m.c*f).toFixed(1),f:+(e.m.f*f).toFixed(1)}}e.kcal=k}const nn=$('en').value.trim();if(nn)e.name=nn;setTime(e,$('et').value);save('cal.entries',entries);render();closeSheet();backToLog()};
+  $('eok').onclick=()=>{const k=parseInt($('ek').value);if(k>=0){if(e.m&&e.kcal>0&&k!==e.kcal){const f=k/e.kcal;e.m={p:+(e.m.p*f).toFixed(1),c:+(e.m.c*f).toFixed(1),f:+(e.m.f*f).toFixed(1)}}e.kcal=k}const nn=$('en').value.trim();if(nn)e.name=nn;setTime(e,$('et').value);if(mo)e.mo=mo;save('cal.entries',entries);render();closeSheet();backToLog()};
   $('edel').onclick=()=>{entries=entries.filter(x=>x!==e);save('cal.entries',entries);render();closeSheet();backToLog()};
 }
 let sheetT=0;
@@ -254,8 +279,23 @@ const CATI={brood:'🍞',graan:'🌾',aardappel:'🥔',groente:'🥦',fruit:'�
 function renderMacroRow(list){
   const M=list.filter(e=>e.m), el=$('macrorow');
   if(!M.length){el.innerHTML='';return}
-  const s=k=>Math.round(M.reduce((a,e)=>a+e.m[k],0));
-  el.innerHTML=`<div><b>${s('p')} g</b><span>Eiwit</span></div><div><b>${s('c')} g</b><span>Koolhydraten</span></div><div><b>${s('f')} g</b><span>Vet</span></div>`;
+  const s=k=>Math.round(M.reduce((a,e)=>a+e.m[k],0)), kk={p:s('p')*4,c:s('c')*4,f:s('f')*9}, kt=Math.max(1,kk.p+kk.c+kk.f);
+  // het streepje toont welk deel van je calorieën uit eiwit, koolhydraten of vet komt
+  el.innerHTML=[['p','Eiwit'],['c','Koolhydraten'],['f','Vet']].map(([k,l])=>`<div><b>${s(k)} g</b><span>${l}</span><i title="${Math.round(kk[k]/kt*100)}% van je calorieën"><em style="width:${Math.round(kk[k]/kt*100)}%"></em></i></div>`).join('');
+}
+// de ring: hoeveel je nog kunt eten tot je dagdoel, of tot je verbruik als je geen doel hebt ingesteld
+function dayGoal(){ const bo=burnOf(dkey(day)); if(prof.goal) return {g:prof.goal,lab:'Doel',bo}; if(bo) return {g:bo.total,lab:'Verbruik',bo}; return null }
+function renderRing(total){
+  const G=dayGoal(), C=2*Math.PI*52, el=$('ringprg'), nl=n=>Math.round(n).toLocaleString('nl-NL');
+  el.style.strokeDasharray=C; el.style.strokeDashoffset=C*(1-(G?Math.min(1,total/G.g):0));
+  el.classList.toggle('over',!!G&&total>G.g);
+  $('hgoal').hidden=$('hsport').hidden=!G;
+  if(!G){$('ringn').textContent=nl(total);$('ringl').textContent='kcal gegeten';return}
+  const left=G.g-total;
+  $('ringn').textContent=nl(Math.abs(left));
+  $('ringl').textContent=left>=0?(prof.goal?'kcal te gaan':'kcal tot je verbruik'):(prof.goal?'kcal boven je doel':'kcal boven je verbruik');
+  $('goallab').textContent=G.lab; $('goaln').textContent=nl(G.g);
+  $('sportn').textContent=G.bo?nl(G.bo.sport+G.bo.st):'0';
 }
 // secties onder het dagverloop kunnen in- en uitklappen; de keuze blijft bewaard
 let fold=load('cal.fold',{analysis:true});
@@ -278,32 +318,47 @@ function render(){
   if(document.body.dataset.tab==='today')$('toptitle').textContent=$('dayname').textContent;
   $('next').disabled=diff<=0;
   $('total').textContent=total.toLocaleString('nl-NL');
-  renderRest(total,ws);
+  renderRest(total,ws); renderRing(total);
   renderPlanner(diff===0,plan,ws);
-  const rows=[...list.map(e=>({t:e.t,h:`<div class="row tl" data-k="e" data-id="${e.id}"><time>${hm(e.t)}</time>${e.img?`<img class="th" src="${e.img}">`:`<span class="ico ${e.sc}">${CATI[e.cat]||'🍽️'}</span>`}<div class="t"><b>${esc(e.name)}</b><span>${esc(e.amt)}</span></div><div class="k">${e.kcal} <small>kcal</small></div></div>`})),
+  const rows=[...list.map(e=>({t:e.t,h:entryRow(e)})),
     ...ws.map(w=>({t:w.t,h:`<div class="row tl" data-k="w" data-id="${w.id}"><time>${hm(w.t)}</time><span class="ico w">${SPORTS[w.type].icon}</span><div class="t"><b>${SPORTS[w.type].label}</b><span>${w.min} min · ${esc(w.x||LVL[w.lvl])}</span></div><div class="k w">−${w.kcal} <small>kcal</small></div></div>`})),
     ...(plan&&plan.type&&!ws.length?[{t:atTime(...plan.time.split(':').map(Number)),h:`<div class="row tl plan" data-k="p"><time>${plan.time}</time><span class="ico p">${SPORTS[plan.type].icon}</span><div class="t"><b>${SPORTS[plan.type].label} gepland</b><span>${plan.min} min</span></div></div>`}]:[])]
     .sort((a,b)=>a.t-b.t);
   logRows=rows;
-  if(!rows.length){ $('list').innerHTML='<div class="card"><div class="empty"><b>Nog niets genoteerd</b>Tik op de microfoon en zeg bijvoorbeeld<br>“een bruine boterham met kaas en een glas melk om half 9”.</div></div>'; }
-  else{
-    const le=list[list.length-1], n=list.length+ws.length;
-    $('list').innerHTML=`<button class="card logcard" id="logopen"><span class="ico tint plain">${ic('clock')}</span><span class="t"><b>Dagverloop</b><span>${n} ${n===1?'regel':'regels'}${le?' · laatst: '+esc(le.name)+' om '+hm(le.t):''}</span></span>${ic('chevR','ch')}</button>`;
-  }
+  const by={}; list.forEach(e=>{const m=momentOf(e);(by[m]=by[m]||[]).push(e)});
+  $('list').innerHTML=`<h2 class="hrow">Maaltijden${rows.length?`<button class="linkbtn" id="logopen">Dagverloop${ic('chevR')}</button>`:''}</h2>
+  <div class="card mlist">${MOMENTS.map(([k,l,icn,c])=>{const es=by[k]||[], kc=es.reduce((a,e)=>a+e.kcal,0);
+    return `<div class="mom${es.length?'':' none'}" data-mo="${k}"><span class="moi" style="--c:${c}">${ic(icn)}</span><div class="t"><b>${l}</b><span>${es.length?esc(es.map(e=>e.name).join(', ')):'Nog niets'}</span></div>${es.length?`<span class="k">${kc.toLocaleString('nl-NL')} <small>kcal</small></span>`:''}<button class="madd" data-add="${k}" aria-label="Voeg toe aan ${l.toLowerCase()}">${ic('plus')}</button></div>`}).join('')}</div>
+  ${list.length?'':'<p class="note">Tik op + bij een maaltijd en typ of zeg wat je at, bijvoorbeeld “een bruine boterham met kaas en een glas melk”.</p>'}`;
   renderBalance(total,ws,diff===0);
   renderSport(ws,diff===0);
   $('analysis').innerHTML=list.length?analyse(list,total):'';
   renderMacroRow(list); applyFold();
   if(document.body.dataset.tab==='me'&&typeof renderMe==='function') renderMe(); // gegevens op Ik actueel houden
 }
-$('list').onclick=e=>{if(e.target.closest('#logopen'))logSheet()};
+const entryRow=e=>`<div class="row tl" data-k="e" data-id="${e.id}"><time>${hm(e.t)}</time>${e.img?`<img class="th" src="${e.img}">`:`<span class="ico ${e.sc}">${CATI[e.cat]||'🍽️'}</span>`}<div class="t"><b>${esc(e.name)}</b><span>${esc(e.amt)}</span></div><div class="k">${e.kcal} <small>kcal</small></div></div>`;
+$('list').onclick=e=>{
+  if(e.target.closest('#logopen')) return logSheet();
+  const a=e.target.closest('[data-add]'); if(a) return setMoment(a.dataset.add);
+  const m=e.target.closest('.mom'); if(!m) return;
+  if(m.classList.contains('none')) setMoment(m.dataset.mo); else momentSheet(m.dataset.mo);
+};
+// één moment bekijken: de regels, aanpassen door erop te tikken, en iets toevoegen
+function momentSheet(k){
+  const m=MOMENTS.find(x=>x[0]===k), es=entries.filter(e=>e.d===dkey(day)&&momentOf(e)===k).sort((a,b)=>a.t-b.t), kc=es.reduce((a,e)=>a+e.kcal,0);
+  logReturn=false;
+  openSheet(`<h3 style="text-transform:none">${m[1]}</h3><p>${es.length?kc.toLocaleString('nl-NL')+' kcal · '+es.length+' '+(es.length===1?'regel':'regels')+'. Tik op een regel om aan te passen.':'Nog niets genoteerd.'}</p>
+  <div id="logrows">${es.map(entryRow).join('')}</div><button class="btn sec2" id="moadd" style="margin-top:14px">${ic('plus')}Iets toevoegen</button>`);
+  $('logrows').onclick=e=>{const r=e.target.closest('.row');if(!r)return;logReturn=()=>momentSheet(k);edit(+r.dataset.id)};
+  $('moadd').onclick=()=>{closeSheet();setMoment(k)};
+}
 function logSheet(){
   logReturn=false;
   openSheet(`<h3 style="text-transform:none">Dagverloop</h3><p>${esc($('dayname').textContent)} · ${esc($('daydate').textContent)}. Tik op een regel om aan te passen.</p><div id="logrows">${logRows.map(r=>r.h).join('')}</div>`);
   $('logrows').onclick=e=>{const r=e.target.closest('.row');if(!r)return;logReturn=true;
     if(r.dataset.k==='e')edit(+r.dataset.id);else if(r.dataset.k==='w')workoutSheet(workouts.find(w=>w.id===+r.dataset.id));else if(r.dataset.k==='p')planSheet()};
 }
-function backToLog(){if(logReturn){logReturn=false;setTimeout(logSheet,250)}}
+function backToLog(){if(logReturn){const f=typeof logReturn==='function'?logReturn:logSheet;logReturn=false;setTimeout(f,250)}}
 
 function analyse(list,total){
   const sum=f=>list.filter(f).reduce((a,e)=>a+e.kcal,0), cnt=f=>list.filter(f).length;
@@ -353,7 +408,7 @@ async function scanStart(){
     $('scanmsg').textContent='Houd de streepjescode in het kader';
   }catch(e){ console.error(e); $('scanmsg').textContent='Geen toegang tot de camera. Kies een foto of typ de cijfers.'; }
 }
-$('scanbtn').onclick=scanStart; $('photobtn').onclick=mealSheet; $('scanx').onclick=()=>{window.recipeScan=null;scanStop()};
+$('addbtn').onclick=addSheet; $('motag').onclick=()=>setMoment(null); $('scanx').onclick=()=>{window.recipeScan=null;scanStop()};
 $('scango').onclick=()=>{const c=$('scancode').value.replace(/\D/g,'');if(c.length>=8){scanStop();handleScan(c)}};
 $('scanpic').onclick=()=>$('scanfile').click();
 $('scanfile').onchange=async()=>{
@@ -483,6 +538,17 @@ function mealSheet(){
     if(!r.items.length&&!r.unknown.length){toast('Vertel kort wat het is, bijvoorbeeld “lasagne” of “pizza met salami”.');return}
     items=r.items.map(i=>({...i,mult:1})); unknown=r.unknown.map(n=>({name:n,k:''})); draw();
   };
+}
+// ---------- toevoegen: alles wat je niet typt of zegt, achter één knop ----------
+function addSheet(){
+  const b=(id,c,icn,t,s)=>`<button id="${id}"><span class="lic" style="--c:${c}">${ic(icn)}</span><span><b>${t}</b><small>${s}</small></span></button>`;
+  openSheet(`<h3 style="text-transform:none">Toevoegen</h3><p>Typen of inspreken kan altijd in de balk onderin. Of kies hier:</p>
+  <div class="addgrid">${b('ad-scan','#0a84ff','barcode','Streepjescode','Scan een verpakking')}${b('ad-photo','#ff9500','camera','Foto','Van je bord')}
+  ${b('ad-rec','#34c759','book','Recept','Uit je kookboek')}${b('ad-meal','#af52de','bowl','Maaltijd','Die je bewaarde')}
+  ${b('ad-sport','#ff3b30','bolt','Sport','Training of wedstrijd')}${b('ad-steps','#30b0c7','steps','Stappen','Van je horloge')}</div>`);
+  $('ad-scan').onclick=()=>{closeSheet();scanStart()}; $('ad-photo').onclick=mealSheet;
+  $('ad-rec').onclick=()=>{closeSheet();showTab('recipes')}; $('ad-meal').onclick=()=>{closeSheet();mealsSheet()};
+  $('ad-sport').onclick=()=>workoutSheet(null); $('ad-steps').onclick=stepsSheet;
 }
 // ---------- vraag aan Claude (zonder API: kopieer je gegevens, plak ze in de Claude-app) ----------
 function buildPrompt(q,days){
@@ -730,12 +796,10 @@ function burnOf(dk){ const b=bmr(); if(!b) return null; const sport=workouts.fil
 // ---------- profiel / rustverbruik ----------
 let prof=load('cal.prof',{w:106,h:185,a:54,s:'m'});
 function bmr(){ if(prof.bm) return prof.bm; if(!prof.a||!prof.s||!prof.w||!prof.h) return null; return Math.round(10*prof.w+6.25*prof.h-5*prof.a+(prof.s==='m'?5:-161)); }
-function renderRest(total,ws){
-  const b=bmr(),el=$('rest');
-  if(!b){el.className='rest todo';el.textContent='Vul leeftijd en geslacht in voor je energiebalans';return}
-  const d=total-burnOf(dkey(day)).total;
-  el.className='rest';
-  el.innerHTML=(d<=0?'Tekort':'Overschot')+' <b>'+Math.abs(d).toLocaleString('nl-NL')+'</b> <span>kcal vandaag</span>';
+function renderRest(){
+  const el=$('rest');
+  if(!bmr()&&!prof.goal){el.className='rest todo';el.textContent='Vul je gegevens in voor een dagdoel';return}
+  el.className='rest'; el.innerHTML=ic('flame')+(prof.goal?'Dagdoel '+prof.goal.toLocaleString('nl-NL'):'Dagdoel instellen');
 }
 function profileSheet(){
   let sx=prof.s;
@@ -745,9 +809,11 @@ function profileSheet(){
   <label>Leeftijd (jaar)</label><input type="number" id="pa" inputmode="numeric" value="${prof.a||''}">
   <label>Geslacht</label><div class="seg" id="psx"><button data-s="m" class="${sx==='m'?'sel':''}">Man</button><button data-s="f" class="${sx==='f'?'sel':''}">Vrouw</button></div>
   <label>Eigen rustverbruik (optioneel, bijv. uit je horloge)</label><input type="number" id="pbm" inputmode="numeric" value="${prof.bm||''}" placeholder="laat leeg voor de berekening">
+  <label>Dagdoel in kcal (optioneel)</label><input type="number" id="pgoal" inputmode="numeric" value="${prof.goal||''}" placeholder="leeg = je verbruik van die dag">
+  <p style="margin:-6px 4px 14px;font-size:12px">De ring op Vandaag laat zien hoeveel je nog kunt eten tot dit doel. Zonder doel rekent hij met je verbruik: rust, sport en stappen.</p>
   <button class="btn" id="pok">Opslaan</button>`);
   $('psx').onclick=e=>{const b=e.target.closest('button');if(!b)return;sx=b.dataset.s;[...$('psx').children].forEach(x=>x.classList.toggle('sel',x===b))};
-  $('pok').onclick=()=>{const w=parseFloat($('pw').value.replace(',','.'))||null;prof={w,h:parseFloat($('ph').value)||null,a:parseInt($('pa').value)||null,s:sx,bm:parseInt($('pbm').value)||null};save('cal.prof',prof);if(w){weights[dkey(new Date())]=w;save('cal.weights',weights)}render();closeSheet()};
+  $('pok').onclick=()=>{const w=parseFloat($('pw').value.replace(',','.'))||null;prof={w,h:parseFloat($('ph').value)||null,a:parseInt($('pa').value)||null,s:sx,bm:parseInt($('pbm').value)||null,goal:parseInt($('pgoal').value)||null};save('cal.prof',prof);if(w){weights[dkey(new Date())]=w;save('cal.weights',weights)}render();closeSheet()};
 }
 $('rest').onclick=profileSheet;
 
