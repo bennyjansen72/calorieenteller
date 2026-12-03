@@ -48,6 +48,29 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   const after=(await p.textContent('#total')).replace(/\D/g,'');
   assert.strictEqual(+after-+before,553,'twee porties getypt');
   await p.reload();await p.click('#gear');await p.click('#m2r');assert(await p.isVisible('text=Pannenkoeken'),'recept bewaard');
+  // dagverloop in eigen scherm
+  await p.reload();
+  assert(!(await p.isVisible('.row.tl')),'dagverloop niet meer op startscherm');
+  await p.click('#logopen');assert(await p.isVisible('#logrows .row.tl'),'dagverloop opent');
+  await p.click('#logrows .row.tl >> nth=0');await p.click('#eok');await p.waitForTimeout(400);
+  assert(await p.isVisible('#logrows'),'terug naar dagverloop na aanpassen');await p.click('#sx');
+  // suggesties tijdens het typen, geen vaste suggesties meer
+  assert(!(await p.isVisible('#chips button')),'geen vaste suggesties');
+  await p.fill('#txt','pann');await p.dispatchEvent('#txt','input');
+  assert(await p.isVisible('#chips button'),'suggestie tijdens typen');
+  const t0=(await p.textContent('#total')).replace(/\D/g,'');
+  await p.click('#chips button >> nth=0');
+  assert(+(await p.textContent('#total')).replace(/\D/g,'')>+t0,'suggestie toegevoegd');
+  assert(!(await p.isVisible('#chips button')),'suggesties weg na kiezen');
+  // meerdere recepten in een keer
+  await p.evaluate(()=>{recipes.push({id:'z',name:'Soep',por:'2',notes:'',ings:[{name:'bouillon',g:'400',k:'10',p:'1',c:'1',f:'0'}]});saveRecipes()});
+  const t1=+(await p.textContent('#total')).replace(/\D/g,'');
+  await p.click('#gear');await p.click('#m2r');
+  await p.click('.rrow[data-id=z]');await p.click('.rrow:not([data-id=z]) .rtx');
+  assert((await p.textContent('#rall')).includes('2 recepten'),'twee recepten gekozen');
+  await p.click('.rstep button[data-d=".5"] >> nth=0');
+  await p.click('#rall');
+  assert(+(await p.textContent('#total')).replace(/\D/g,'')>t1,'beide recepten toegevoegd');
   assert.deepStrictEqual(errs,[]);
   console.log('Alle controles geslaagd');
   await b.close();srv.close();

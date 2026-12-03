@@ -31,13 +31,34 @@ function recLookup(name){
 }
 
 // ----- lijst -----
+let rsel={};
+const fmtP=n=>String(n).replace('.',',')+(n===1?' portie':' porties');
 function recipesSheet(){
   const rs=[...recipes].sort((a,b)=>a.name.localeCompare(b.name,'nl'));
-  openSheet(`<h3 style="text-transform:none">Mijn recepten</h3><p>Maak een recept met ingrediënten. Je ziet de calorieën en voedingswaarde per portie. Typ of zeg daarna de naam van het recept om een portie toe te voegen.</p>
-  ${rs.length?rs.map(r=>{const t=recTotals(r);return `<div class="mrow" data-id="${r.id}" style="cursor:pointer"><div class="h"><span>${esc(r.name)}</span><span>${Math.round(t.per.k)} kcal</span></div><span class="sub" style="margin:0">per portie · ${t.n} ${t.n===1?'portie':'porties'}</span></div>`}).join(''):'<p class="sub">Nog geen recepten.</p>'}
-  <button class="btn" id="rnew" style="margin-top:12px">+ Nieuw recept</button>`);
-  document.querySelectorAll('#sheet .mrow[data-id]').forEach(el=>el.onclick=()=>recipeView(el.dataset.id));
+  rsel={};
+  openSheet(`<h3 style="text-transform:none">Mijn recepten</h3><p>${rs.length?'Tik op recepten om ze te kiezen en voeg ze in één keer toe aan je dagboek. Met › open je een recept.':'Maak een recept met ingrediënten. Je ziet de voedingswaarde per portie.'}</p>
+  <div id="rlist">${rs.length?'':'<p class="sub">Nog geen recepten.</p>'}</div>
+  <button class="${rs.length?'linkbtn':'btn'}" id="rnew" style="${rs.length?'padding:12px 4px':'margin-top:12px'}">+ Nieuw recept</button>
+  <div class="stk" id="rbar" hidden><button class="btn" id="rall"></button></div>`);
+  const draw=()=>{
+    $('rlist').innerHTML=rs.map(r=>{const t=recTotals(r),n=rsel[r.id];
+      return `<div class="mrow rrow${n?' on':''}" data-id="${r.id}"><span class="rck">${n?'✓':''}</span><div class="rtx"><div class="h"><span>${esc(r.name)}</span><span>${Math.round(t.per.k)} kcal</span></div><span class="sub" style="margin:0">per portie · ${t.n} ${t.n===1?'portie':'porties'}</span>
+      ${n?`<div class="rstep"><button data-d="-.5" data-id="${r.id}">−</button><b>${fmtP(n)}</b><button data-d=".5" data-id="${r.id}">+</button></div>`:''}</div><button class="linkbtn rview" data-id="${r.id}" aria-label="Open recept">›</button></div>`}).join('');
+    const sel=rs.filter(r=>rsel[r.id]), kc=sel.reduce((a,r)=>a+recTotals(r).per.k*rsel[r.id],0);
+    $('rbar').hidden=!sel.length;
+    $('rall').textContent=sel.length?`Voeg ${sel.length} ${sel.length===1?'recept':'recepten'} toe · ${Math.round(kc)} kcal`:'';
+  };
+  $('rlist').onclick=e=>{
+    const v=e.target.closest('.rview'); if(v){recipeView(v.dataset.id);return}
+    const st=e.target.closest('.rstep button');
+    if(st){const id=st.dataset.id,n=Math.round((rsel[id]+parseFloat(st.dataset.d))*10)/10;if(n>=.5)rsel[id]=n;draw();return}
+    if(e.target.closest('.rstep'))return;
+    const row=e.target.closest('.rrow'); if(!row)return;
+    const id=row.dataset.id; if(rsel[id])delete rsel[id]; else rsel[id]=1; draw();
+  };
+  $('rall').onclick=()=>{const items=rs.filter(r=>rsel[r.id]).map(r=>recipeItem(r,rsel[r.id]));rsel={};closeSheet();addItems(items)};
   $('rnew').onclick=()=>recipeEdit({id:rid(),name:'',por:'4',notes:'',ings:[blankIng()],isNew:true});
+  draw();
 }
 
 // ----- bekijken en toevoegen aan het dagboek -----
@@ -45,7 +66,7 @@ function recipeView(id,eat){
   const r=recipes.find(x=>x.id===id); if(!r) return recipesSheet();
   eat=eat||1;
   const t=recTotals(r), fmt=n=>String(n).replace('.',',');
-  openSheet(`<h3 style="text-transform:none">${esc(r.name)}</h3><p>${t.n} ${t.n===1?'portie':'porties'}</p>
+  openSheet(`<button class="linkbtn" id="rback" style="padding:0 0 6px">‹ Alle recepten</button><h3 style="text-transform:none">${esc(r.name)}</h3><p>${t.n} ${t.n===1?'portie':'porties'}</p>
   <p class="big" style="font-size:34px;margin:0;color:var(--tx)">${Math.round(t.per.k)} <small style="font-size:16px;font-weight:500;color:var(--mu)">kcal per portie</small></p>
   <p class="sub" style="margin:2px 0 12px">${macroLine(t.per)}</p>
   <p class="sub">Hele recept: ${Math.round(t.total.k)} kcal · ${macroLine(t.total)}</p>
@@ -57,6 +78,7 @@ function recipeView(id,eat){
   <div class="pbtn"><button id="redit">Bewerken</button><button id="rdup">Dupliceren</button></div>
   <button class="btn del" id="rdel">Verwijderen</button>`);
   const upd=()=>{$('reat').textContent=fmt(eat)+(eat===1?' portie':' porties');$('radd').textContent='Voeg '+Math.round(t.per.k*eat)+' kcal toe aan het dagboek'};
+  $('rback').onclick=recipesSheet;
   $('rplus').onclick=()=>{eat=Math.round((eat+.5)*10)/10;upd()};
   $('rmin').onclick=()=>{if(eat>.5){eat=Math.round((eat-.5)*10)/10;upd()}};
   $('radd').onclick=()=>{logRecipe(r,eat);closeSheet()};
@@ -65,11 +87,12 @@ function recipeView(id,eat){
   $('rdel').onclick=()=>{if(!confirm('"'+r.name+'" verwijderen?'))return;recipes=recipes.filter(x=>x.id!==r.id);saveRecipes();recipesSheet()};
   upd();
 }
-function logRecipe(r,n,tm){
+function recipeItem(r,n){
   const t=recTotals(r);
-  addItems([{name:r.name,kcal:Math.round(t.per.k*n),sc:'m',cat:'maaltijd',amt:String(n).replace('.',',')+' × portie',count:n,unit:'portie',per:null,liq:null,
-    m:{p:+(t.per.p*n).toFixed(1),c:+(t.per.c*n).toFixed(1),f:+(t.per.f*n).toFixed(1)}}],tm);
+  return {name:r.name,kcal:Math.round(t.per.k*n),sc:'m',cat:'maaltijd',amt:String(n).replace('.',',')+' × portie',count:n,unit:'portie',per:null,liq:null,
+    m:{p:+(t.per.p*n).toFixed(1),c:+(t.per.c*n).toFixed(1),f:+(t.per.f*n).toFixed(1)}};
 }
+function logRecipe(r,n,tm){ addItems([recipeItem(r,n)],tm); }
 // herkent een receptnaam in getypte of gesproken tekst ("2 porties lasagne"), logt die en geeft de rest van de tekst terug
 const RQ={een:1,twee:2,drie:3,vier:4,vijf:5,half:.5,halve:.5,'een half':.5,'een halve':.5,anderhalf:1.5,anderhalve:1.5};
 function recipeLog(txt,tm){
