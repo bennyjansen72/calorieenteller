@@ -244,6 +244,35 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   assert((await p.textContent('.mom[data-mo=snack]')).toLowerCase().includes('appel'),'verplaatst naar tussendoor');
   await p.click('#addbtn');assert(await p.isVisible('#ad-scan'),'plusknop toont de opties');
   await p.click('#ad-rec');assert(await p.isVisible('#pg-recipes'),'recept kiezen via de plusknop');
+  // Stash: voorraad met de beste prijs, met één tik op de lijst (ook zonder samen delen)
+  await p.click('#tab-shop');await p.evaluate(()=>{shop=[];saveShop();renderShop()});
+  await p.click('#shview [data-v=stash]');assert(await p.isVisible('text=Je Stash is nog leeg'),'lege Stash');
+  await p.fill('#stin','rijst');await p.press('#stin','Enter');
+  assert((await p.textContent('.strow:has-text("rijst")')).includes('Nog geen prijs'),'rijst in de Stash');
+  await p.fill('#stin','Rijst');await p.press('#stin','Enter');assert.strictEqual(await p.locator('.strow').count(),1,'geen dubbele');
+  await p.click('.strow [data-s]');assert.strictEqual(await p.textContent('.strow [data-s]'),'Bijna op','voorraad met één tik');
+  assert((await p.textContent('#stlist')).includes('Bijna op of op')&&(await p.textContent('#shvn2')).includes('1'),'bijna op bovenaan en geteld');
+  await p.click('.strow .stx');await p.fill('#stpr','1,89');await p.fill('#stwi','Lidl');await p.click('#stok');
+  assert((await p.textContent('.strow')).includes('€ 1,89 bij Lidl'),'beste prijs bewaard');
+  await p.click('.strow .stx');await p.fill('#stpr','2,10');p.once('dialog',d=>d.dismiss());await p.click('#stok');
+  assert(await p.isVisible('#stok'),'duurder: eerst vragen');await p.click('#sx');
+  assert.strictEqual(await p.evaluate(()=>stash[0].price),1.89,'duurdere prijs niet zomaar bewaard');
+  await p.click('.strow [data-l]');assert(await p.isVisible('.strow .stc.on'),'op de lijst');
+  await p.click('.strow [data-l]');assert((await p.textContent('#toasttxt')).includes('staat al op de lijst'),'niet twee keer');
+  await p.click('#shview [data-v=list]');assert((await p.textContent('.srow:has-text("rijst")')).includes('beste prijs € 1,89 bij Lidl'),'prijs op de lijst');
+  await p.click('.srow:has-text("rijst")');assert.strictEqual(await p.textContent('#undo'),'Prijs','na afvinken: prijs invullen');
+  assert.strictEqual(await p.evaluate(()=>stash[0].status),'ok','weer op Genoeg');
+  await p.click('#undo');await p.fill('#ppr','1,69');await p.fill('#pwi','Aldi');await p.click('#ppok');
+  assert.deepStrictEqual(await p.evaluate(()=>[stash[0].price,stash[0].store]),[1.69,'Aldi'],'nieuwe laagste prijs');
+  await p.click('#shview [data-v=stash]');await p.reload();assert(await p.isVisible('#stlist'),'Stash onthouden na herladen');
+  await p.click('.strow .stx');await p.click('#stdel');await p.click('#undo');assert(await p.isVisible('.strow:has-text("rijst")'),'verwijderen ongedaan');
+  await p.click('#shview [data-v=list]');
+  assert.deepStrictEqual(await p.evaluate(()=>['stash','aisle','shophist'].every(k=>KEYS.includes(k))),true,'Stash in de back-up');
+  // Samen delen zonder internet: nette melding, de rest blijft werken
+  await c.route('https://www.gstatic.com/**',r=>r.abort());
+  await p.click('#tab-me');assert(await p.isVisible('text=Deel je boodschappen met je huishouden'),'rij Samen delen');
+  await p.click('#msamen');await p.waitForSelector('#smretry');assert(await p.isVisible('text=Geen verbinding'),'zonder Firebase een nette melding');
+  await p.click('#rback');assert(await p.isVisible('text=Back-up maken'),'terug naar Ik');
   assert.deepStrictEqual(errs,[]);
   console.log('Alle controles geslaagd');
   await b.close();srv.close();

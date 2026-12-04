@@ -1,0 +1,51 @@
+rules_version = '2';
+// Beveiligingsregels voor "Samen delen" in de Calorieënteller.
+// Plak dit in de Firebase-console bij Firestore Database > Regels en klik op Publiceren.
+// Alleen leden van een huishouden kunnen de gedeelde recepten en lijsten lezen of wijzigen.
+// Wat je eet, je gewicht en je profiel komen nooit online: die staan alleen op je telefoon.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function household(hid) { return get(/databases/$(database)/documents/households/$(hid)).data; }
+    function isMember(hid) {
+      return signedIn() && exists(/databases/$(database)/documents/households/$(hid)/members/$(request.auth.uid));
+    }
+
+    // per account: bij welk huishouden hoor ik (zodat inloggen op een tweede apparaat vanzelf werkt)
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /households/{hid} {
+      allow read: if isMember(hid);
+      allow create: if signedIn()
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.invite is string
+        && request.resource.data.invite.size() >= 16;
+      // alleen de beheerder wijzigt de naam of maakt een nieuwe uitnodigingslink
+      allow update: if signedIn()
+        && resource.data.owner == request.auth.uid
+        && request.resource.data.owner == resource.data.owner
+        && request.resource.data.invite is string
+        && request.resource.data.invite.size() >= 16;
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+
+      match /members/{uid} {
+        allow read: if isMember(hid);
+        // jezelf toevoegen: als beheerder, of met de geheime code uit de uitnodigingslink
+        allow create: if signedIn() && request.auth.uid == uid
+          && (household(hid).owner == uid || request.resource.data.invite == household(hid).invite);
+        // je eigen naam wijzigen, maar niet je code
+        allow update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.get('invite', '') == resource.data.get('invite', '');
+        // zelf weggaan, of door de beheerder verwijderd worden
+        allow delete: if signedIn() && (request.auth.uid == uid || household(hid).owner == request.auth.uid);
+      }
+
+      match /shop/{id} { allow read, write: if isMember(hid); }
+      match /stash/{id} { allow read, write: if isMember(hid); }
+      match /recipes/{id} { allow read, write: if isMember(hid); }
+      match /photos/{id} { allow read, write: if isMember(hid); }
+    }
+  }
+}

@@ -1,5 +1,5 @@
 // ---------- navigatie: tabbalk onderin, schermen met een terugknop, en het scherm Ik ----------
-// Gebruikt app.js (render, renderCounts, ic, sheets), recipes.js (renderRecipes) en shop.js (renderShop).
+// Gebruikt app.js (render, renderCounts, ic, sheets), recipes.js (renderRecipes), shop.js (renderShop) en samen.js (Samen delen).
 const TABS={today:{t:'Vandaag',h:''},recipes:{t:'Recepten',h:'recepten'},shop:{t:'Boodschappen',h:'boodschappen'},me:{t:'Ik',h:'ik'}};
 let tab='today', leaveGuard=null; const tabY={};
 
@@ -58,24 +58,28 @@ document.querySelector('.tabbar').onclick=e=>{
 
 // ---------- het scherm Ik ----------
 function renderMe(){
-  const b=bmr(), lb=+localStorage.getItem('cal.lastbackup')||0;
+  const b=bmr(), lb=+localStorage.getItem('cal.lastbackup')||0, sm=load('cal.samen',null);
   const facts=[prof.w?String(prof.w).replace('.',',')+' kg':'',prof.h?prof.h+' cm':'',prof.a?prof.a+' jaar':''].filter(Boolean).join(' · ')||'Vul je gegevens in';
   let n=0,sum=0; for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()-i);const k=dkey(d),es=entries.filter(e=>e.d===k);if(es.length){n++;sum+=es.reduce((a,e)=>a+e.kcal,0)}}
   const row=(id,c,icon,t,sub)=>`<button class="lrow" id="${id}"><span class="lic" style="--c:${c}">${ic(icon)}</span><span class="t">${t}${sub?`<small>${sub}</small>`:''}</span>${ic('chevR','ch')}</button>`;
   $('pg-me').innerHTML=`<header class="lt"><div><h1>Ik</h1></div></header>
   <button class="card profile" id="m1"><span class="avatar">${ic('user')}</span><span class="t"><b>Mijn gegevens</b><span>${facts}</span></span>${ic('chevR','ch')}</button>
   <div class="stats"><div class="card"><b>${b?b.toLocaleString('nl-NL'):'–'}</b><span>rustverbruik</span></div><div class="card"><b>${n?Math.round(sum/n).toLocaleString('nl-NL'):'–'}</b><span>gem. per dag</span></div><div class="card"><b>${recipes.length}</b><span>${recipes.length===1?'recept':'recepten'}</span></div></div>
+  <h2>Samen</h2><div class="card lrows">${row('msamen','#ff2d55','users','Samen delen',sm?esc(sm.name||'Huishouden')+' · '+(sm.n||1)+((sm.n||1)===1?' lid':' leden'):'Deel je boodschappen met je huishouden')}</div>
   <h2>Voortgang</h2><div class="card lrows">${row('mweek','#0a84ff','chart','Week en gewicht','Gegeten, verbruik en je gewicht')}</div>
   <h2>Hulp</h2><div class="card lrows">${row('mask','#af52de','chat','Vraag het aan Claude','Je diëtist en kookadviseur, via je eigen abonnement')}${row('m5','#ff9500','shield','Controleer mijn telefoon')}</div>
   <h2>Bewaren</h2><div class="card lrows">${row('m3','#34c759','down','Back-up maken')}${row('m4','#8e8e93','up','Back-up terugzetten')}</div>
   <input type="file" id="m4f" accept=".json,application/json" hidden>
   <p class="foot">${lb?'Laatste back-up: '+new Date(lb).toLocaleDateString('nl-NL',{day:'numeric',month:'long'})+'.':'Je hebt nog geen back-up gemaakt. Je gegevens staan alleen op deze telefoon.'}</p>
   <p class="ver">Calorieënteller · versie ${APP_VERSION}</p>`;
+  $('msamen').onclick=()=>{ if(window.samen) samen.open(); else toast('Samen delen werkt niet in deze browser. Werk iOS bij of gebruik Safari.') };
   $('m1').onclick=profileSheet; $('mweek').onclick=weekSheet; $('mask').onclick=askSheet; $('m5').onclick=diagSheet;
   $('m3').onclick=async()=>{if(await exportData()){toast('Back-up gemaakt. Bewaar het bestand veilig, bijvoorbeeld in iCloud Drive.');renderMe()}};
   $('m4').onclick=()=>$('m4f').click(); $('m4f').onchange=()=>{if($('m4f').files[0])importData($('m4f').files[0])};
 }
 
 // ---------- starten: open de tab uit het adres (handig na herladen), anders Vandaag ----------
+// een uitnodigingslink (#samen=…) bewaren voor samen.js, voordat het adres hieronder wordt opgeschoond
+if(location.hash.indexOf('#samen=')===0) window.inviteHash=location.hash;
 showTab({'#recepten':'recipes','#boodschappen':'shop','#ik':'me'}[location.hash]||'today',{top:true});
 renderCounts();
