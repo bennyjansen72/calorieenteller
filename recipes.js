@@ -6,7 +6,31 @@ const rn=v=>{const n=parseFloat(String(v==null?'':v).replace(',','.'));return is
 const r1=n=>String(Math.round(n*10)/10).replace('.',',');
 const E=v=>esc(String(v==null?'':v));
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const saveRecipes=()=>{try{save('cal.recipes',recipes);if(typeof renderCounts==='function')renderCounts();return true}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol. Maak een back-up en verwijder een foto.');return false}};
+const saveRecipes=()=>{try{save('cal.recipes',recipes);if(typeof renderCounts==='function')renderCounts();if(window.samen)samen.push('recipes');return true}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol. Maak een back-up en verwijder een foto.');return false}};
+// recepten van anderen in het huishouden (via samen.js). Je favorieten blijven van jou, en foto's die alleen op deze
+// telefoon in het recept zelf staan (als de fotodatabase niet werkt) blijven staan.
+function recApply(items){
+  const mine=new Map(recipes.map(r=>[r.id,r]));
+  const out=items.map(i=>{ const m=mine.get(i.id); if(!m) return i; const o={...i};
+    if(m.fav) o.fav=true;
+    if(!o.img&&isData(m.img)) o.img=m.img;
+    if(!(o.tpics||[]).length&&(m.tpics||[]).some(isData)) o.tpics=m.tpics.filter(isData);
+    return o });
+  if(canon(recipes)===canon(out)) return false;
+  const was=new Map(recipes.map(r=>[r.id,canon(r)])), ch=new Set(out.filter(r=>was.get(r.id)!==canon(r)).map(r=>r.id));
+  was.forEach((c,id)=>{ if(!out.some(r=>r.id===id)) ch.add(id) });
+  recipes=out; try{save('cal.recipes',recipes)}catch(e){}
+  if(typeof renderCounts==='function') renderCounts();
+  recRefresh(ch);
+  return true;
+}
+// opnieuw tekenen na wijzigingen van anderen of nieuwe foto's: de lijst, of het recept dat open staat (als dat veranderde)
+function recRefresh(ids){
+  if(typeof tab==='undefined'||tab!=='recipes') return;
+  if($('pg-detail').hidden){ if(document.activeElement&&document.activeElement.id==='rq') return; return renderRecipes() }
+  const id=$('pg-detail').dataset.rv; if(!id||(ids&&!ids.has(id))||!$('rfav')||document.querySelector('#sheetbg.show,.cook')) return;
+  if(recipes.some(r=>r.id===id)) recipeView(id,null,true); else showTab('recipes',{anim:'pop'});
+}
 // foto's worden verkleind en als tekst bewaard; video's zijn een link (een videobestand past niet in de opslag van de app)
 const safeImg=s=>typeof s==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(s)?s:'';
 function safeUrl(u){try{const x=new URL(/^https?:\/\//i.test(String(u).trim())?String(u).trim():'https://'+String(u).trim());return /^https?:$/.test(x.protocol)&&x.hostname.includes('.')?x.href:''}catch(e){return ''}}
@@ -133,7 +157,14 @@ function prepSteps(t){
   if(L.length===1&&L[0].length>180) return L[0].replace(/([.!?])\s+(?=[A-ZÀ-Ý])/g,'$1\n').split('\n').filter(Boolean); // geen lookbehind: die kent Safari pas sinds iOS 16.4
   return L;
 }
-function recipeView(id,eat){
+// wie het recept het laatst wijzigde (alleen als je deelt met je huishouden)
+function lastEdit(r){
+  if(!window.samen||!samen.on||!r.et) return '';
+  const d=new Date(r.et), t=new Date(); t.setHours(0,0,0,0);
+  const day=d>=t?'vandaag':d>=t-864e5?'gisteren':'op '+d.toLocaleDateString('nl-NL',{day:'numeric',month:'short'});
+  return 'Laatst gewijzigd door '+(r.eb===samen.uid?'jou':esc(r.ebName||'iemand'))+' '+day;
+}
+function recipeView(id,eat,keep){
   const r=recipes.find(x=>x.id===id); if(!r) return showTab('recipes');
   eat=eat||1;
   const t=recTotals(r), fmt=n=>String(n).replace('.',','), vu=safeUrl(r.video), photo=imgOf(r.img), tp=(r.tpics||[]).map(imgOf).filter(Boolean), steps=prepSteps(r.notes);
@@ -143,6 +174,7 @@ function recipeView(id,eat){
   <div class="rbody">
   <h1 class="ptitle">${esc(r.name)}</h1><p class="pmeta">${fmtP(t.n)}${(r.ings||[]).length?' · '+r.ings.length+' ingrediënten':''}${steps.length?' · '+steps.length+' stappen':''}</p>
   ${(r.tags||[]).length?`<div class="tagrow">${r.tags.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}
+  ${lastEdit(r)?`<p class="lastby">${ic('users')}${lastEdit(r)}</p>`:''}
   <div class="card nutri"><div class="kc"><b>${Math.round(t.per.k)}</b><span>kcal per portie</span></div><div><b>${g0(t.per.p)}</b><span>eiwit</span></div><div><b>${g0(t.per.c)}</b><span>koolh.</span></div><div><b>${g0(t.per.f)}</b><span>vet</span></div></div>
   <p class="wholer">Hele recept: ${Math.round(t.total.k).toLocaleString('nl-NL')} kcal · ${macroLine(t.total)}</p>
   <div class="card eatbox"><div class="step"><button id="rmin" aria-label="Minder">−</button><b id="reat"></b><button id="rplus" aria-label="Meer">+</button></div>
@@ -159,7 +191,8 @@ function recipeView(id,eat){
   <div class="card lrows"><button class="lrow" id="redit"><span class="lic" style="--c:#0a84ff">${ic('edit')}</span><span class="t">Bewerken</span>${ic('chevR','ch')}</button>
   <button class="lrow" id="rdup"><span class="lic" style="--c:#8e8e93">${ic('copy')}</span><span class="t">Dupliceren</span>${ic('chevR','ch')}</button>
   <button class="lrow danger" id="rdel"><span class="lic">${ic('trash')}</span><span class="t">Verwijderen</span></button></div>
-  </div>`,{tab:'recipes'});
+  </div>`,{tab:'recipes',keep});
+  $('pg-detail').dataset.rv=id;
   const upd=()=>{$('reat').textContent=fmt(eat)+(eat===1?' portie':' porties');$('radd').innerHTML=ic('plus')+'Voeg '+Math.round(t.per.k*eat)+' kcal toe aan vandaag'};
   // porties omrekenen: de hoeveelheden en de boodschappen volgen het aantal porties
   let sn=por;
@@ -170,14 +203,16 @@ function recipeView(id,eat){
   $('splus').onclick=()=>{sn=Math.round((sn+1)*10)/10;supd()}; $('smin').onclick=()=>{if(sn>1){sn=Math.round((sn-1)*10)/10;supd()}};
   $('rshop1').onclick=()=>{const b=JSON.stringify(shop),c=shopFromRecipe(r,sn);saveShop();showTab('shop',{top:true});toast(c+' ingrediënten op de boodschappenlijst gezet.',shopUndo(b))};
   if($('rcook')) $('rcook').onclick=()=>cookMode(r,sn);
-  $('rfav').onclick=()=>{r.fav=!r.fav;if(!r.fav)delete r.fav;saveRecipes();const b=$('rfav');b.classList.toggle('on',!!r.fav);b.setAttribute('aria-pressed',!!r.fav);b.setAttribute('aria-label',r.fav?'Geen favoriet meer':'Maak favoriet');toast(r.fav?'Bewaard bij je favorieten.':'Niet meer bij je favorieten.')};
+  // altijd het recept zoals het nu is: het kan intussen door een ander gewijzigd zijn
+  const now=()=>recipes.find(x=>x.id===r.id)||r;
+  $('rfav').onclick=()=>{const r=now();r.fav=!r.fav;if(!r.fav)delete r.fav;saveRecipes();const b=$('rfav');b.classList.toggle('on',!!r.fav);b.setAttribute('aria-pressed',!!r.fav);b.setAttribute('aria-label',r.fav?'Geen favoriet meer':'Maak favoriet');toast(r.fav?'Bewaard bij je favorieten.':'Niet meer bij je favorieten.')};
   $('rback').onclick=()=>showTab('recipes',{anim:'pop'});
   document.querySelectorAll('#pg-detail [data-view]').forEach(el=>el.onclick=()=>openViewer(el.getAttribute('src')));
   $('rplus').onclick=()=>{eat=Math.round((eat+.5)*10)/10;upd()};
   $('rmin').onclick=()=>{if(eat>.5){eat=Math.round((eat-.5)*10)/10;upd()}};
   $('radd').onclick=()=>{showTab('today',{top:true});logRecipe(r,eat)};
-  $('redit').onclick=$('redit2').onclick=()=>recipeEdit(JSON.parse(JSON.stringify(r)));
-  $('rdup').onclick=()=>{const c=JSON.parse(JSON.stringify(r));c.id=rid();c.name+=' (kopie)';recipes.push(c);saveRecipes();recipeView(c.id);toast('Kopie gemaakt. Je kijkt nu naar de kopie.')};
+  $('redit').onclick=$('redit2').onclick=()=>recipeEdit(JSON.parse(JSON.stringify(now())));
+  $('rdup').onclick=()=>{const c=JSON.parse(JSON.stringify(now()));c.id=rid();c.name+=' (kopie)';delete c.fav;recipes.push(c);saveRecipes();recipeView(c.id);toast('Kopie gemaakt. Je kijkt nu naar de kopie.')};
   $('rdel').onclick=()=>{if(!confirm('"'+r.name+'" verwijderen?'))return;recipes=recipes.filter(x=>x.id!==r.id);saveRecipes();showTab('recipes',{anim:'pop'})};
   upd();
 }
@@ -244,7 +279,7 @@ function recipeEdit(d){
     <p class="sub" style="margin:8px 4px 0;font-size:12px">Een videobestand past niet in de app. Met een link open je de video in je browser.</p></div>
     <p class="etot" id="rtot"></p>
     <button class="btn" id="rsave">Opslaan</button>`,{tab:'recipes',keep:!first});
-    first=false;
+    first=false; $('pg-detail').dataset.rv='';
     leaveGuard=()=>!dirty()||confirm('Je wijzigingen zijn nog niet bewaard. Weggooien?');
     $('rback').onclick=()=>{ if(!leaveGuard())return; leaveGuard=null; if(d.isNew||!recipes.some(r=>r.id===d.id)) showTab('recipes',{anim:'pop'}); else recipeView(d.id) };
     $('rsave2').onclick=()=>save1();
@@ -314,8 +349,9 @@ function recipeEdit(d){
   const save1=async()=>{
     if(saving) return;
     if(!d.name.trim()){toast('Geef het recept een naam.');return}
-    let out=JSON.parse(JSON.stringify(d)); delete out.isNew; delete out.fromScan; delete out.raw; out.tpics=(out.tpics||[]).filter(x=>imgOf(x));
-    if(!out.img||!imgOf(out.img)) delete out.img;
+    // een foto van een ander die nog niet binnen is (alleen een verwijzing) blijft gewoon staan
+    let out=JSON.parse(JSON.stringify(d)); delete out.isNew; delete out.fromScan; delete out.raw; out.tpics=(out.tpics||[]).filter(x=>imgOf(x)||isRef(x));
+    if(!out.img||!(imgOf(out.img)||isRef(out.img))) delete out.img;
     out.tags=(out.tags||[]).filter(Boolean); if(!out.tags.length) delete out.tags;
     out.name=out.name.trim(); out.ings=out.ings.filter(i=>i.name.trim()||rn(i.g));
     if(!out.ings.length){toast('Voeg minstens één ingrediënt toe.');return}

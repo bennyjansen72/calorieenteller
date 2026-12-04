@@ -13,6 +13,7 @@ let shopView=load('cal.shopview','list'), shopDraw=null;
 const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.keys(x).sort().reduce((o,y)=>(o[y]=x[y],o),{}):x);
 // wijzigingen van anderen in het huishouden (of van je eigen tweede telefoon)
 function applyRemote(kind,items){
+  if(kind==='recipes') return recApply(items);
   if(canon(kind==='shop'?shop:stash)===canon(items)) return false;
   try{ if(kind==='shop'){shop=items;save('cal.shop',shop)} else {stash=items;save('cal.stash',stash)} }catch(e){}
   if(typeof renderCounts==='function') renderCounts();

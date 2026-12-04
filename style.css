@@ -577,3 +577,6 @@ h2.aisle .an{margin-left:auto;font-size:13px;font-weight:600;color:var(--mu);bac
 .smfoot{margin-top:18px;text-align:center}
 .smhint{margin:10px 16px 16px}
 .smfoot .linkbtn{padding:4px;font-size:13px}
+/* v4.1: gedeelde recepten */
+.lastby{display:flex;align-items:center;gap:6px;color:var(--mu);font-size:13px;margin:-6px 2px 14px}
+.lastby svg{width:15px;height:15px;flex:none}

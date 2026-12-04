@@ -65,7 +65,7 @@ function renderMe(){
   $('pg-me').innerHTML=`<header class="lt"><div><h1>Ik</h1></div></header>
   <button class="card profile" id="m1"><span class="avatar">${ic('user')}</span><span class="t"><b>Mijn gegevens</b><span>${facts}</span></span>${ic('chevR','ch')}</button>
   <div class="stats"><div class="card"><b>${b?b.toLocaleString('nl-NL'):'–'}</b><span>rustverbruik</span></div><div class="card"><b>${n?Math.round(sum/n).toLocaleString('nl-NL'):'–'}</b><span>gem. per dag</span></div><div class="card"><b>${recipes.length}</b><span>${recipes.length===1?'recept':'recepten'}</span></div></div>
-  <h2>Samen</h2><div class="card lrows">${row('msamen','#ff2d55','users','Samen delen',sm?esc(sm.name||'Huishouden')+' · '+(sm.n||1)+((sm.n||1)===1?' lid':' leden'):'Deel je boodschappen met je huishouden')}</div>
+  <h2>Samen</h2><div class="card lrows">${row('msamen','#ff2d55','users','Samen delen',sm?esc(sm.name||'Huishouden')+' · '+(sm.n||1)+((sm.n||1)===1?' lid':' leden'):'Deel recepten en boodschappen met je huishouden')}</div>
   <h2>Voortgang</h2><div class="card lrows">${row('mweek','#0a84ff','chart','Week en gewicht','Gegeten, verbruik en je gewicht')}</div>
   <h2>Hulp</h2><div class="card lrows">${row('mask','#af52de','chat','Vraag het aan Claude','Je diëtist en kookadviseur, via je eigen abonnement')}${row('m5','#ff9500','shield','Controleer mijn telefoon')}</div>
   <h2>Bewaren</h2><div class="card lrows">${row('m3','#34c759','down','Back-up maken')}${row('m4','#8e8e93','up','Back-up terugzetten')}</div>

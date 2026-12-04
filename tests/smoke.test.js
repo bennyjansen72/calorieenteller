@@ -274,7 +274,7 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   assert.deepStrictEqual(await p.evaluate(()=>['stash','aisle','shophist'].every(k=>KEYS.includes(k))),true,'Stash in de back-up');
   // Samen delen zonder internet: nette melding, de rest blijft werken
   await c.route('https://www.gstatic.com/**',r=>r.abort());
-  await p.click('#tab-me');assert(await p.isVisible('text=Deel je boodschappen met je huishouden'),'rij Samen delen');
+  await p.click('#tab-me');assert(await p.isVisible('text=Deel recepten en boodschappen met je huishouden'),'rij Samen delen');
   await p.click('#msamen');await p.waitForSelector('#smretry');assert(await p.isVisible('text=Geen verbinding'),'zonder Firebase een nette melding');
   await p.click('#rback');assert(await p.isVisible('text=Back-up maken'),'terug naar Ik');
   assert.deepStrictEqual(errs,[]);
