@@ -233,7 +233,8 @@ function paint(){
   if(!mine||mine.uid!==user.uid){ mine={uid:user.uid,loading:true}; root.innerHTML='<p class="pmeta">Even kijken of je al bij een huishouden hoort…</p>';
     findMine().then(h=>{mine={uid:user.uid,h}; if(h&&!localCount()) restore(h,false); paint()},e=>{mine={uid:user.uid,err:e};paint()}); return }
   if(mine.loading) return;
-  if(mine.err){ root.innerHTML=`<div class="card emptyst"><div class="eic">${ic('cloud')}</div><b>Geen verbinding</b><p>${esc(errTxt(mine.err))}</p><div class="pbtn"><button class="pri" id="smretry">Opnieuw proberen</button></div></div>${accountFoot()}`;
+  if(mine.err){ const net=/timeout|unavailable|network/.test(String(mine.err.code||''));
+    root.innerHTML=`<div class="card emptyst"><div class="eic">${ic(net?'cloud':'shield')}</div><b>${net?'Geen verbinding':'Dat lukte niet'}</b><p>${esc(errTxt(mine.err))}</p><div class="pbtn"><button class="pri" id="smretry">Opnieuw proberen</button></div></div>${accountFoot()}`;
     $('smretry').onclick=()=>{mine=null;paint()}; bindFoot(); return }
   if(mine.h) return restoreView(root,mine.h);
   createView(root);
