@@ -46,6 +46,8 @@ function boot(){
     // De app bewaart zelf een kopie van de lijsten en van wat nog verstuurd moet worden (base en pendW).
     db=S.initializeFirestore(app,{ignoreUndefinedProperties:true,localCache:S.memoryLocalCache()});
     if(EMU){U.connectAuthEmulator(auth,'http://127.0.0.1:'+(EMU.auth||9099),{disableWarnings:true});S.connectFirestoreEmulator(db,'127.0.0.1',EMU.firestore||8080)}
+    // alleen in de tests: inloggen met een nep-Google-account van de emulator
+    if(EMU) window.samenEmu={google:t=>U.signInWithCredential(auth,U.GoogleAuthProvider.credential(t))};
     await new Promise(res=>U.onAuthStateChanged(auth,u=>{user=u;res();onAuth(u)}));
   })();
   booting.catch(e=>{console.warn('samen: laden lukt niet',e);booting=null});
@@ -149,6 +151,9 @@ function errTxt(e,what){
     'unauthorized-domain':'Dit adres staat nog niet bij de geautoriseerde domeinen in Firebase (Authentication > Instellingen).',
     'permission-denied':what==='join'?'Deze uitnodiging werkt niet (meer). Vraag om een nieuwe link.':'Firebase weigert dit. Zijn de beveiligingsregels al gepubliceerd?',
     'not-found':what==='join'?'Dit huishouden bestaat niet meer. Vraag om een nieuwe link.':'De database bestaat nog niet. Maak hem aan bij Firestore Database in Firebase.',
+    'requires-recent-login':'Log voor de zekerheid eerst opnieuw in met Google.',
+    'credential-already-in-use':'Er is al een ander account met dit e-mailadres en een wachtwoord. Log daarmee in, of kies Wachtwoord vergeten.',
+    'google-timeout':'Inloggen met Google lukt niet in de app op je beginscherm. Log in met je e-mailadres en wachtwoord.',
     'timeout':'Geen verbinding met Firebase. Controleer je internet en probeer het opnieuw.','unavailable':'Geen verbinding met Firebase. Controleer je internet en probeer het opnieuw.'
   })[c]||'Dat lukte niet'+(c?' ('+c+')':'')+'. Probeer het opnieuw.';
 }
@@ -227,6 +232,10 @@ function readInvite(){
 const GLOGO='<svg class="g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.8l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>';
 const ios=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const standalone=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+// in de app op het beginscherm van een iPhone blijft het Google-venster hangen: daar log je in met e-mail en wachtwoord
+const iosApp=()=>ios()&&standalone();
+const provs=()=>user?user.providerData.map(p=>p.providerId):[];
+const viaGoogle=()=>provs().includes('google.com'), hasPw=()=>provs().includes('password');
 const localCount=()=>shop.filter(i=>!i.done).length+stash.length;
 const sharedLine=`<div class="card smwhat"><div><span class="lic" style="--c:#ff2d55">${ic('cart')}</span><span><b>Gedeeld</b>De boodschappenlijst en de Stash. Iedereen kan toevoegen en afvinken.</span></div><div><span class="lic" style="--c:#8e8e93">${ic('user')}</span><span><b>Alleen op je telefoon</b>Wat je eet, je sport, je gewicht en je gegevens.</span></div></div>`;
 
@@ -266,9 +275,10 @@ function loginView(root){
   root.innerHTML=`<p class="pmeta">Deel de boodschappenlijst en de Stash met je huishouden. Wat je eet en je gewicht blijven alleen op je eigen telefoon.</p>
   ${invite?`<div class="card sminv"><span class="lic" style="--c:#ff2d55">${ic('users')}</span><div><b>Je bent uitgenodigd</b><span>voor ${esc(invite.name||'een huishouden')}. Log in om mee te doen.</span></div></div>`:''}
   ${st?`<div class="card sminv"><span class="lic" style="--c:#ff9500">${ic('users')}</span><div><b>Log opnieuw in</b><span>om weer mee te doen met ${esc(st.name||'je huishouden')}.</span></div></div>`:''}
+  ${iosApp()?`<div class="card sminv" id="smgapp"><span class="lic" style="--c:#0a84ff">${ic('user')}</span><div><b>Log hier in met je e-mailadres</b><span>Inloggen met Google werkt niet in de app op je beginscherm. Heb je in Safari met Google ingelogd? Open de app dan in Safari, ga naar Ik > Samen delen en kies “Wachtwoord voor de app”. Daarna log je hier in met je e-mailadres en dat wachtwoord.</span></div></div>`:''}
   <div class="card smcard">
-    <button class="btn gbtn" id="smg">${GLOGO}Doorgaan met Google</button>
-    <div class="smor"><span>of met e-mail</span></div>
+    ${iosApp()?'':`<button class="btn gbtn" id="smg">${GLOGO}Doorgaan met Google</button>
+    <div class="smor"><span>of met e-mail</span></div>`}
     <div class="segc" id="smmode"><button data-m="new" class="on">Nieuw account</button><button data-m="old">Ik heb al een account</button></div>
     <div id="smnamew"><label for="smname">Je naam</label><input type="text" id="smname" class="shf" autocomplete="given-name" autocapitalize="words" placeholder="Zoals de anderen je zien"></div>
     <label for="smmail">E-mailadres</label><input type="email" id="smmail" class="shf" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false">
@@ -277,11 +287,16 @@ function loginView(root){
     <button class="btn" id="smgo">Account maken</button>
     <button class="linkbtn smforgot" id="smforgot" hidden>Wachtwoord vergeten?</button>
   </div>
+  ${iosApp()?`<p class="foot smhint"><button class="linkbtn" id="smg">Toch proberen met Google</button></p>`:''}
   <p class="note">Je blijft ingelogd, dus dit doe je maar één keer per telefoon.${standalone()?'':' Gebruik je de app vanaf je beginscherm? Log daar ook één keer in: Safari en de app op je beginscherm onthouden dit los van elkaar.'}</p>`;
   $('smmode').onclick=e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;[...$('smmode').children].forEach(x=>x.classList.toggle('on',x===b));
     $('smnamew').hidden=mode!=='new'; $('smgo').textContent=mode==='new'?'Account maken':'Inloggen'; $('smforgot').hidden=mode==='new';
-    $('smpw').setAttribute('autocomplete',mode==='new'?'new-password':'current-password'); $('smerr').textContent=''};
-  $('smg').onclick=()=>run($('smg'),async()=>{const p=new U.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});await U.signInWithPopup(auth,p)});
+    $('smpw').setAttribute('autocomplete',mode==='new'?'new-password':'current-password'); $('smpw').placeholder=mode==='new'?'Minstens 6 tekens':''; $('smerr').textContent=''};
+  $('smg').onclick=()=>run($('smg'),async()=>{const p=new U.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});
+    const go=U.signInWithPopup(auth,p); if(!iosApp()) return go;
+    await Promise.race([go,new Promise((_,rej)=>setTimeout(()=>rej({code:'google-timeout'}),60000))])});
+  // wie al een account heeft en opnieuw moet inloggen, begint meteen bij Ik heb al een account
+  if(st||iosApp()) $('smmode').querySelector('[data-m=old]').click();
   const go=()=>{const name=$('smname').value.trim(), mail=$('smmail').value.trim(), pw=$('smpw').value;
     if(mode==='new'&&!name){$('smerr').textContent='Vul je naam in, zodat de anderen zien wie iets toevoegde.';$('smname').focus();return}
     run($('smgo'),async()=>{ if(mode==='new'){const c=await U.createUserWithEmailAndPassword(auth,mail,pw);await U.updateProfile(c.user,{displayName:name})} else await U.signInWithEmailAndPassword(auth,mail,pw) })};
@@ -325,12 +340,13 @@ function houseView(root){
   const n=members.length||st.n||1;
   root.innerHTML=`<div class="card smhh"><span class="avatar">${ic('users')}</span><span class="t"><b>${esc(st.name||'Huishouden')}</b><span>${n} ${n===1?'lid':'leden'} · <i class="sync${off?' off':waiting||!live?' wait':''}"></i>${sync}</span></span></div>
   ${invite&&invite.hid!==st.hid?`<div class="card sminv"><span class="lic" style="--c:#ff9500">${ic('users')}</span><div><b>Uitnodiging voor ${esc(invite.name||'een ander huishouden')}</b><span>Je zit al in ${esc(st.name)}. Ga daar eerst uit om mee te doen.</span><button class="linkbtn" id="smnoinv">Negeren</button></div></div>`:''}
-  ${ios()&&!standalone()?`<div class="card sminv"><span class="lic" style="--c:#0a84ff">${ic('user')}</span><div><b>Gebruik je de app op je beginscherm?</b><span>Open die app, ga naar Ik > Samen delen en log daar ook in. Safari en de app op je beginscherm onthouden dit los van elkaar.</span></div></div>`:''}
+  ${ios()&&!standalone()?`<div class="card sminv" id="smapphint"><span class="lic" style="--c:#0a84ff">${ic('user')}</span><div><b>Gebruik je de app op je beginscherm?</b><span>${viaGoogle()&&!hasPw()?'Log daar ook in. Inloggen met Google werkt daar niet, dus stel eerst een wachtwoord in. Daarna log je in die app in met '+esc(user.email||'je e-mailadres')+' en dat wachtwoord.':'Open die app, ga naar Ik > Samen delen en log daar ook in'+(hasPw()?' met '+esc(user.email||'je e-mailadres')+' en je wachtwoord':'')+'. Safari en de app op je beginscherm onthouden dit los van elkaar.'}</span>${viaGoogle()&&!hasPw()?'<button class="linkbtn" id="smhintpw">Wachtwoord instellen</button>':''}</div></div>`:''}
   <h2>Leden</h2><div class="card lrows" id="smmem">${(members.length?members:[{uid:st.uid,name:st.me}]).map((m,i)=>`<div class="lrow smm"><span class="lic" style="--c:${COLORS[i%COLORS.length]}">${esc((m.name||'?').charAt(0).toUpperCase())}</span><span class="t">${esc(m.name||'Naamloos')}${m.uid===st.uid?' (jij)':''}<small>${m.uid===st.ownerUid?'Beheerder':'Lid'}</small></span>${st.owner&&m.uid!==st.uid?`<button class="linkbtn" data-rm="${esc(m.uid)}">Verwijder</button>`:''}</div>`).join('')}</div>
   <div class="pbtn"><button class="pri" id="sminv" data-link="${st.invite?esc(inviteLink()):''}">${ic('link')}Nodig iemand uit</button></div>
   <p class="foot smhint">Stuur de link via WhatsApp. Wie hem opent en inlogt, zit daarna in ${esc(st.name||'jullie huishouden')}.</p>
   ${sharedLine}
   <h2>Jij</h2><div class="card lrows"><button class="lrow" id="smren"><span class="t">Je naam</span><span class="v">${esc(st.me||myName())}</span></button>
+  ${viaGoogle()&&user.email?`<button class="lrow" id="smsetpw"><span class="t">Wachtwoord voor de app<small>${hasPw()?'Ingesteld. Tik om een nieuw wachtwoord te kiezen':'Nodig voor de app op het beginscherm van je iPhone'}</small></span></button>`:''}
   ${st.owner?`<button class="lrow" id="smnew"><span class="t">Nieuwe uitnodigingslink<small>Oude links werken daarna niet meer</small></span></button>`:''}
   <button class="lrow danger" id="smleave"><span class="t">${st.owner?'Huishouden opheffen':'Uit het huishouden gaan'}</span></button></div>
   <p class="smerr" id="smerr" role="alert"></p>
@@ -338,6 +354,7 @@ function houseView(root){
   $('sminv').onclick=shareInvite; bindFoot();
   if($('smnoinv')) $('smnoinv').onclick=()=>{setInvite(null);paint()};
   $('smren').onclick=renameSheet;
+  if($('smsetpw')) $('smsetpw').onclick=pwSheet; if($('smhintpw')) $('smhintpw').onclick=pwSheet;
   if($('smnew')) $('smnew').onclick=()=>{ if(!confirm('Een nieuwe link maken? Wie de oude link nog niet gebruikt heeft, heeft dan de nieuwe nodig.')) return;
     run($('smnew'),async()=>{await withTimeout(S.updateDoc(ref('households',st.hid),{invite:rnd(24)})); toast('Nieuwe uitnodigingslink gemaakt.')}) };
   $('smmem').onclick=e=>{const b=e.target.closest('[data-rm]'); if(!b) return; const m=members.find(x=>x.uid===b.dataset.rm); if(!m) return;
@@ -349,6 +366,34 @@ function houseView(root){
       run($('smleave'),async()=>{const name=st.name;await dissolve();toast(name+' is opgeheven. Je lijsten staan nog op je telefoon.')}) }
     else { if(!confirm('Uit '+st.name+' gaan? Je houdt een kopie van de lijsten op je telefoon.')) return;
       run($('smleave'),async()=>{const name=st.name;await leave();toast('Je bent uit '+name+'. Je lijsten staan nog op je telefoon.')}) }
+  };
+}
+// Google-account: een wachtwoord erbij, zodat je in de app op je beginscherm kunt inloggen (Google werkt daar niet).
+// Het blijft hetzelfde account, dus je huishouden komt daar vanzelf mee.
+function pwSheet(){
+  const had=hasPw();
+  openSheet(`<h3 style="text-transform:none">${had?'Nieuw wachtwoord':'Wachtwoord voor de app'}</h3><p>Open daarna de app op je beginscherm, ga naar Ik > Samen delen en log in met ${esc(user.email)} en dit wachtwoord.</p>
+  <input type="password" id="smnpw" class="shf" autocomplete="new-password" placeholder="Minstens 6 tekens"><p class="smerr" id="smpwerr" role="alert"></p><button class="btn" id="smnpwok">Bewaren</button>`);
+  let again=false;
+  // eerst koppelen; weigert Firebase dat omdat het e-mailadres al bij dit account hoort, dan het wachtwoord direct instellen
+  const set=async pw=>{
+    if(!hasPw()) try{ await U.linkWithCredential(user,U.EmailAuthProvider.credential(user.email,pw)); return }
+      catch(e){ if(!/email-already-in-use|provider-already-linked|credential-already-in-use/.test(e.code||'')) throw e }
+    await U.updatePassword(user,pw); await U.reload(user).catch(()=>{});
+  };
+  $('smnpwok').onclick=async()=>{
+    const pw=$('smnpw').value, b=$('smnpwok'), er=$('smpwerr'); er.textContent='';
+    if(pw.length<6){er.textContent='Kies een wachtwoord van minstens 6 tekens.';$('smnpw').focus();return}
+    if(navigator.onLine===false){er.textContent='Geen internet. Probeer het opnieuw als je online bent.';return}
+    b.disabled=true;
+    try{
+      if(again) await U.reauthenticateWithPopup(user,new U.GoogleAuthProvider());
+      await set(pw);
+      closeSheet(); toast('Wachtwoord bewaard. Log in de app op je beginscherm in met je e-mailadres en dit wachtwoord.'); paint();
+    }catch(e){ console.warn('samen:',e); b.disabled=false;
+      if(/popup-closed|cancelled-popup/.test(e.code||'')) return;
+      if(String(e.code).includes('requires-recent-login')){again=true;b.textContent='Opnieuw inloggen met Google en bewaren'}
+      er.textContent=errTxt(e) }
   };
 }
 function renameSheet(){
