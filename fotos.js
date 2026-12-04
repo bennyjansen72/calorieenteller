@@ -20,6 +20,8 @@ function idbRun(mode,fn){
   return new Promise((ok,no)=>{const tx=imgDB.transaction('img',mode);fn(tx.objectStore('img'));tx.oncomplete=()=>ok();tx.onerror=tx.onabort=()=>no(tx.error||new Error('afgebroken'))});
 }
 const imgPut=pairs=>idbRun('readwrite',st=>pairs.forEach(([k,v])=>st.put(v,k))).then(()=>pairs.forEach(([k,v])=>IMG.set(k,v)));
+// een foto die van iemand anders in het huishouden komt: in de database, of alleen in het geheugen als die er niet is
+const imgKeep=(id,d)=>imgDB?imgPut([[id,d]]).catch(()=>IMG.set(id,d)):Promise.resolve(IMG.set(id,d));
 const imgDel=keys=>idbRun('readwrite',st=>keys.forEach(k=>st.delete(k))).then(()=>keys.forEach(k=>IMG.delete(k)));
 function imgLoadAll(){
   return new Promise((ok,no)=>{const tx=imgDB.transaction('img'),c=tx.objectStore('img').openCursor();

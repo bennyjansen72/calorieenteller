@@ -29,12 +29,21 @@ const wait=(p,fn,arg,ms=10000)=>p.waitForFunction(fn,arg,{timeout:ms});
   };
   const items=(p,k='shop')=>p.evaluate(k=>(k==='shop'?shop:stash).map(i=>i.name+(i.done?'✓':'')).sort(),k);
   const has=(p,k,n)=>wait(p,([k,n])=>(k==='shop'?shop:stash).some(i=>i.name===n),[k,n]);
+  const recs=p=>p.evaluate(()=>recipes.map(r=>r.name).sort());
+  const hasRec=(p,n,ms)=>wait(p,n=>recipes.some(r=>r.name===n),n,ms);
+  const photoOk=(p,n)=>wait(p,n=>{const r=recipes.find(r=>r.name===n);return r&&imgOf(r.img).startsWith('data:image/jpeg')},n,15000);
+  // een recept met een foto, zoals de app het bewaart (de foto in de fotodatabase, in het recept een verwijzing)
+  const addRec=(p,r,color)=>p.evaluate(async([r,color])=>{ await imgsReady;
+    const c=document.createElement('canvas'); c.width=c.height=48; const g=c.getContext('2d'); g.fillStyle=color; g.fillRect(0,0,48,48);
+    recipes.push(await storeRecipeImgs({...r,img:c.toDataURL('image/jpeg',.8)})); saveRecipes() },[r,color]);
+  const LAS={id:'r-las',name:'Lasagne',por:'4',notes:'1. Oven aan\n2. Bakken',ings:[{name:'gehakt',g:'500',k:'250',p:'20',c:'0',f:'18'}]};
 
   // --- Benny heeft al een lijst en een Stash, en maakt het huishouden ---
   const A=await phone('Benny'), a=A.p;
   await a.goto(url);
   await a.evaluate(()=>{shopAdd('melk',2,'st','');saveShop();stash.push({id:'s1',name:'rijst',status:'low',price:1.89,store:'Lidl',date:'2026-11-12'});saveStash()});
-  await a.click('#tab-me'); assert(await a.isVisible('text=Deel je boodschappen met je huishouden'),'rij Samen delen bij Ik');
+  await addRec(a,{...LAS,fav:true},'#c33');
+  await a.click('#tab-me'); assert(await a.isVisible('text=Deel recepten en boodschappen met je huishouden'),'rij Samen delen bij Ik');
   await a.click('#msamen'); await login(a,'new','Benny','benny@test.nl');
   await a.waitForSelector('#smhn'); await a.fill('#smhn','Familie Test'); await a.click('#smmk');
   await a.waitForSelector('#sminv[data-link*="#samen="]');
@@ -46,6 +55,9 @@ const wait=(p,fn,arg,ms=10000)=>p.waitForFunction(fn,arg,{timeout:ms});
   // --- Anna opent de link op haar telefoon, met al iets op haar eigen lijst ---
   const B=await phone('Anna'); let bb=B.p;
   await bb.goto(url); await bb.evaluate(()=>{shopAdd('brood',null,'','');saveShop()});
+  // Anna heeft een eigen recept, en dezelfde lasagne (die mag er maar één keer in komen)
+  await addRec(bb,{id:'r-pan',name:'Pannenkoeken',por:'2',ings:[{name:'bloem',g:'250',k:'350',p:'10',c:'70',f:'1'}]},'#36c');
+  await bb.evaluate(r=>{recipes.push({...r,id:'r-las-anna'});saveRecipes()},LAS);
   await bb.goto(link.replace(/^http:\/\/localhost:\d+\/index.html/,url)); await bb.reload();
   await bb.waitForSelector('.sminv'); assert((await bb.textContent('.sminv')).includes('Familie Test'),'uitnodiging zichtbaar');
   assert(!bb.url().includes('#samen'),'code uit het adres gehaald');
@@ -58,6 +70,10 @@ const wait=(p,fn,arg,ms=10000)=>p.waitForFunction(fn,arg,{timeout:ms});
   await has(bb,'shop','melk'); await has(a,'shop','brood'); await has(bb,'stash','rijst');
   assert.deepStrictEqual(await items(a),['brood','melk']); assert.deepStrictEqual(await items(bb),['brood','melk']);
   console.log('✓ Anna doet mee; haar brood en Benny\'s melk en Stash staan bij allebei');
+  await hasRec(a,'Pannenkoeken'); await photoOk(a,'Pannenkoeken'); await photoOk(bb,'Lasagne');
+  assert.deepStrictEqual(await recs(a),['Lasagne','Pannenkoeken']); assert.deepStrictEqual(await recs(bb),['Lasagne','Pannenkoeken']);
+  assert(await a.evaluate(()=>recipes.find(r=>r.name==='Lasagne').fav)&&!(await bb.evaluate(()=>recipes.find(r=>r.name==='Lasagne').fav)),'favoriet blijft van Benny');
+  console.log('✓ recepten met foto gaan mee naar het huishouden, zonder dubbele lasagne; favorieten blijven persoonlijk');
 
   // --- toevoegen en afvinken lopen direct mee ---
   await a.click('#tab-shop'); await a.fill('#shin','500 g kaas'); await a.press('#shin','Enter');
@@ -100,11 +116,46 @@ const wait=(p,fn,arg,ms=10000)=>p.waitForFunction(fn,arg,{timeout:ms});
   await bb.waitForSelector('.strow:has-text("€ 1,69 bij Aldi")');
   console.log('✓ Stash: op de lijst met de beste prijs, en een nieuwe laagste prijs komt bij iedereen');
 
+  // --- recepten samen bijhouden ---
+  await a.click('#tab-recipes'); await a.evaluate(()=>recipeView('r-las'));
+  await bb.click('#tab-recipes'); await bb.evaluate(()=>recipeView('r-las')); await bb.click('#redit');
+  await bb.fill('#rnotes','1. Oven op 180 graden\n2. Laagjes maken\n3. 45 minuten bakken'); await bb.click('#rsave'); await bb.waitForSelector('.lastby');
+  assert((await bb.textContent('.lastby')).includes('door jou vandaag'),'bij Anna zelf: door jou');
+  // Benny had het recept open: dat wordt vanzelf bijgewerkt
+  await a.waitForSelector('.lastby:has-text("Anna")'); assert((await a.textContent('.lastby')).includes('Laatst gewijzigd door Anna vandaag'),'wie het wijzigde');
+  assert((await a.textContent('#pg-detail')).includes('45 minuten bakken'),'nieuwe bereiding bij Benny');
+  assert(await a.evaluate(()=>imgOf(recipes.find(r=>r.id==='r-las').img)!==''),'foto blijft na bewerken');
+  // Anna maakt de pannenkoeken favoriet: niet bij Benny
+  await bb.evaluate(()=>recipeView('r-pan')); await bb.click('#rfav'); await a.waitForTimeout(1500);
+  assert(!(await a.evaluate(()=>recipes.find(r=>r.id==='r-pan').fav)),'favoriet van Anna niet bij Benny');
+  // Benny voegt een recept met foto toe; Anna verwijdert het weer, en dan gaat de foto ook online weg
+  await addRec(a,{id:'r-soep',name:'Tomatensoep',por:'4',ings:[{name:'tomaat',g:'1000',k:'18',p:'1',c:'3',f:'0'}]},'#e52');
+  await hasRec(bb,'Tomatensoep'); await photoOk(bb,'Tomatensoep');
+  const pid=await a.evaluate(()=>recipes.find(r=>r.id==='r-soep').img.slice(4));
+  assert(await a.evaluate(id=>samenEmu.photo(id),pid),'foto staat online');
+  await bb.evaluate(()=>{recipes=recipes.filter(r=>r.id!=='r-soep');saveRecipes()});
+  await wait(a,()=>!recipes.some(r=>r.id==='r-soep'));
+  await wait(a,id=>samenEmu.photo(id).then(x=>!x),pid);
+  assert(await a.evaluate(()=>!localStorage.getItem('cal.sphoto')||localStorage.getItem('cal.sphoto')==='{}'),'niets meer in de wachtrij');
+  console.log('✓ recepten wijzigen: "laatst gewijzigd door", open recept ververst, foto\'s komen en gaan mee');
+
+  // --- Anna deed al mee voordat recepten gedeeld werden: na de update gaan haar recepten alsnog mee ---
+  await bb.evaluate(()=>{const st=JSON.parse(localStorage.getItem('cal.samen'));delete st.rec;localStorage.setItem('cal.samen',JSON.stringify(st));
+    const rs=JSON.parse(localStorage.getItem('cal.recipes'));rs.push({id:'r-oud',name:'Stamppot',por:'4',ings:[{name:'boerenkool',g:'500',k:'40',p:'3',c:'5',f:'1'}]});localStorage.setItem('cal.recipes',JSON.stringify(rs))});
+  await bb.reload(); await hasRec(a,'Stamppot',15000); assert((await recs(bb)).includes('Stamppot'),'Stamppot blijft bij Anna');
+  await bb.click('#tab-shop');
+  console.log('✓ wie al meedeed, krijgt na de update zijn eigen recepten er alsnog bij');
+  // terug uit de achtergrond: opnieuw verbinden en gewoon verder
+  await bb.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))});
+  await bb.evaluate(()=>{const n=Date.now;Date.now=()=>n()+60000;Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});document.dispatchEvent(new Event('visibilitychange'));Date.now=n});
+  await a.click('#tab-shop'); await a.fill('#shin','appels'); await a.press('#shin','Enter'); await has(bb,'shop','appels');
+  console.log('✓ na een tijd op de achtergrond loopt alles weer mee');
+
   // --- Benny's tweede telefoon: inloggen is genoeg, het huishouden komt vanzelf mee ---
   const C=await phone('Benny 2'), cc=C.p;
   await cc.goto(url); await cc.click('#tab-me'); await cc.click('#msamen'); await login(cc,'old','','benny@test.nl');
   await cc.waitForSelector('.smhh'); assert((await cc.textContent('.smhh')).includes('Familie Test'),'huishouden hersteld');
-  await has(cc,'shop','eieren'); await has(cc,'stash','rijst');
+  await has(cc,'shop','eieren'); await has(cc,'stash','rijst'); await hasRec(cc,'Stamppot'); await photoOk(cc,'Lasagne');
   await C.c.close();
   console.log('✓ op een tweede telefoon is inloggen genoeg');
 
@@ -155,6 +206,7 @@ const wait=(p,fn,arg,ms=10000)=>p.waitForFunction(fn,arg,{timeout:ms});
   // --- opheffen: alles online weg, Benny houdt zijn lijsten ---
   const before=await items(a); await a.click('#smleave'); await wait(a,()=>!localStorage.getItem('cal.samen'),null,15000);
   await a.waitForSelector('#smhn'); assert.deepStrictEqual(await items(a),before,'lijsten blijven op de telefoon');
+  assert((await recs(a)).includes('Stamppot')&&await a.evaluate(()=>imgOf(recipes.find(r=>r.id==='r-las').img)!==''),'recepten met foto blijven op de telefoon');
   await wait(dd,()=>!localStorage.getItem('cal.samen'),null,15000); assert((await items(dd)).includes('yoghurt'),'Sanne houdt haar kopie');
   console.log('✓ huishouden opheffen; ieder houdt zijn lijsten');
 
