@@ -42,6 +42,42 @@ async function recPhoto(file,max=900,q=.72){
 }
 
 function ingNut(i){const f=rn(i.g)/100;return {k:rn(i.k)*f,p:rn(i.p)*f,c:rn(i.c)*f,f:rn(i.f)*f}}
+// ----- eenheden: gram en ml, of eetlepel, theelepel, cup en stuks -----
+// Bij lepels, cups en stuks staat het aantal in i.q en rekent de app zelf het gewicht in i.g uit, want de voedingswaarde is per 100 g.
+// AANNAME: 1 el = 15 ml, 1 tl = 5 ml, 1 cup = 240 ml (de Amerikaanse cup uit de meeste recepten online).
+const UNITS=[['g','gram'],['ml','ml'],['el','el (tbsp)'],['tl','tl (tsp)'],['cup','cup'],['st','stuks']];
+const UML={el:15,tl:5,cup:240};
+const isQU=u=>u==='st'||!!UML[u];
+// gram per ml voor wat vaak met lepels en cups wordt afgemeten; de rest rekent als water (1 ml = 1 g). Gemiddelden, afgerond.
+// (ook de Engelse namen, voor recepten van internet)
+const DENS=[[/bloem|meel|maizena|maïzena|zetmeel|flour|cornstarch/,.55],[/poedersuiker|powdered sugar|icing sugar/,.5],[/basterdsuiker|bruine suiker|brown sugar/,.8],[/suiker|sugar/,.85],
+  [/cacao|cocoa/,.42],[/havermout|havervlok|oats/,.4],[/rijst|quinoa|couscous|rice/,.8],[/rozijn|krent|raisin/,.65],
+  [/pindakaas|peanut butter/,1.08],[/noot|noten|amandel|pinda's|walnot|hazelnot|cashew|nuts|almond|walnut|pecan/,.6],
+  [/geraspte kaas|kaas|cheese/,.45],[/boter|margarine|butter/,.95],[/olie|oil/,.92],[/honing|honey/,1.4],[/stroop|siroop|syrup/,1.35],
+  [/bakpoeder|baking soda|baking powder|zuiveringszout/,.9],[/zout|salt/,1.2],[/kaneel|paprikapoeder|kerrie|kruiden|peper|cinnamon|pepper|spice/,.5]];
+const densOf=name=>{const n=norm(name||'');for(const [re,d] of DENS) if(re.test(n)) return d; return 1};
+// gewicht van één stuk: uit de ingebouwde lijst (een ei is 55 g), als die het weet
+function pieceG(name){const h=findFood(norm(name||''));return h&&h.food[2]?h.food[2]:''}
+// het gewicht in gram bijwerken na een wijziging van aantal, eenheid, naam of gewicht per stuk
+function syncG(i){
+  if(!isQU(i.u)) return;
+  const q=rn(i.q);
+  const g=i.u==='st'?q*rn(i.pg):q*UML[i.u]*densOf(i.name);
+  i.g=g?String(Math.round(g*10)/10):'';
+}
+// een aantal leesbaar: 0,5 wordt ½ en 1,25 wordt 1¼
+function fmtQ(n){
+  const w=Math.floor(n+1e-9), r=n-w, F=[[.25,'¼'],[1/3,'⅓'],[.5,'½'],[2/3,'⅔'],[.75,'¾']];
+  if(r<.04) return String(w); if(r>.96) return String(w+1);
+  for(const [v,t] of F) if(Math.abs(r-v)<.04) return (w||'')+t;
+  return String(Math.round(n*10)/10).replace('.',',');
+}
+// de hoeveelheid zoals je hem in een recept leest, omgerekend naar f keer zoveel porties
+function ingAmt(i,f=1){
+  if(isQU(i.u)){ const q=rn(i.q)*f; if(!q) return '';
+    return fmtQ(q)+' '+(i.u==='st'?(q===1?'stuk':'stuks'):i.u); }
+  const g=rn(i.g)*f; return g?fmtAmt(g,unitOf(i.name,i.u)):'';
+}
 function recTotals(r){
   const t={k:0,p:0,c:0,f:0};
   (r.ings||[]).forEach(i=>{const n=ingNut(i);for(const x in t)t[x]+=n[x]});
@@ -197,7 +233,7 @@ function recipeView(id,eat,keep){
   // porties omrekenen: de hoeveelheden en de boodschappen volgen het aantal porties
   let sn=por;
   const supd=()=>{const f=sn/por;$('sn').textContent=fmtP(sn);
-    $('ingrows').innerHTML=(r.ings||[]).map(i=>{const g=rn(i.g)*f;return `<div class="ingr"><b>${esc(i.name)||'(zonder naam)'}</b>${g?`<span class="amt">${fmtAmt(g,unitOf(i.name,i.u))}</span>`:''}<small>${Math.round(ingNut(i).k*f)} kcal</small></div>`}).join('');
+    $('ingrows').innerHTML=(r.ings||[]).map(i=>{const a=ingAmt(i,f);return `<div class="ingr"><b>${esc(i.name)||'(zonder naam)'}</b>${a?`<span class="amt">${a}</span>`:''}<small>${Math.round(ingNut(i).k*f)} kcal</small></div>`}).join('');
     $('ingrows').classList.toggle('scaled',sn!==por)};
   supd();
   $('splus').onclick=()=>{sn=Math.round((sn+1)*10)/10;supd()}; $('smin').onclick=()=>{if(sn>1){sn=Math.round((sn-1)*10)/10;supd()}};
@@ -242,7 +278,9 @@ function recipeLog(txt,tm){
 function blankIng(){return {name:'',g:'',k:'',p:'',c:'',f:''}}
 function recipeEdit(d){
   const ingHTML=(i,n)=>`<div class="ing"><div class="r1"><div style="flex:1;min-width:0"><label>Ingrediënt</label><input class="rin" type="text" data-n="${n}" data-f="name" value="${E(i.name)}" placeholder="bijv. bloem"></div>
-    <div style="width:92px"><label>Gram of ml</label><input class="rin" inputmode="decimal" data-n="${n}" data-f="g" value="${E(i.g)}"></div></div>
+    <div style="width:64px"><label>Hoeveel</label><input class="rin" inputmode="decimal" data-n="${n}" data-f="amt" value="${E(isQU(i.u)?i.q:i.g)}"></div>
+    <div style="width:104px"><label>Eenheid</label><select class="rin rsel" data-n="${n}" data-f="u">${UNITS.map(([v,l])=>`<option value="${v}"${(i.u||unitOf(i.name,i.u))===v?' selected':''}>${l}</option>`).join('')}</select></div></div>
+    ${i.u==='st'?`<div class="r1"><div style="flex:1"><label>Gram per stuk</label><input class="rin" inputmode="decimal" data-n="${n}" data-f="pg" value="${E(i.pg)}" placeholder="bijv. 55 voor een ei"></div></div>`:''}
     <div class="g4"><div><label>kcal /100</label><input class="rin" inputmode="decimal" data-n="${n}" data-f="k" value="${E(i.k)}"></div>
     <div><label>eiwit</label><input class="rin" inputmode="decimal" data-n="${n}" data-f="p" value="${E(i.p)}"></div>
     <div><label>koolh.</label><input class="rin" inputmode="decimal" data-n="${n}" data-f="c" value="${E(i.c)}"></div>
@@ -262,7 +300,7 @@ function recipeEdit(d){
     ${imgOf(d.img)?`<img class="rphoto" src="${imgOf(d.img)}" alt=""><div class="pbtn" style="margin:0"><button id="rcam">${ic('camera')}Nieuwe foto</button><button id="rlib">${ic('image')}Kies foto</button><button id="rpx" aria-label="Verwijder foto" style="flex:.5">${ic('trash')}</button></div>`
       :`<div class="rempty"><div class="eic">${ic('image')}</div><p>Nog geen foto</p><div class="pbtn" style="margin:0"><button id="rcam">${ic('camera')}Foto maken</button><button id="rlib">${ic('image')}Kies foto</button></div></div>`}
     <input type="file" id="rf1" accept="image/*" capture="environment" hidden><input type="file" id="rf2" accept="image/*" hidden></div>
-    <h2>Ingrediënten</h2><p class="hint">Voedingswaarde per 100 g of 100 ml, zoals op de verpakking. Scan een streepjescode, of typ een naam: bekende producten vul ik zelf in.</p>
+    <h2>Ingrediënten</h2><p class="hint">Voedingswaarde per 100 g of 100 ml, zoals op de verpakking. Scan een streepjescode, of typ een naam: bekende producten vul ik zelf in. Kies je eetlepels, theelepels, cups of stuks, dan reken ik het gewicht zelf uit.</p>
     <div class="card pad"><div id="rings">${d.ings.map(ingHTML).join('')}</div>
     <div class="pbtn"><button id="radd2">${ic('plus')}Ingrediënt toevoegen</button></div></div>
     <h2>Bereiding</h2><div class="card pad">
@@ -310,9 +348,16 @@ function recipeEdit(d){
     $('rf1').onchange=()=>pick($('rf1').files[0]); $('rf2').onchange=()=>pick($('rf2').files[0]);
     if($('rpx')) $('rpx').onclick=()=>{d.img='';draw()};
     document.querySelectorAll('#rings input').forEach(inp=>{
-      inp.oninput=()=>{d.ings[+inp.dataset.n][inp.dataset.f]=inp.value;tot()};
+      inp.oninput=()=>{const i=d.ings[+inp.dataset.n],f=inp.dataset.f;
+        if(f==='amt'){ if(isQU(i.u)) i.q=inp.value; else i.g=inp.value } else i[f]=inp.value;
+        syncG(i); tot()};
       if(inp.dataset.f==='name') inp.onchange=()=>autofill(+inp.dataset.n);
     });
+    // andere eenheid: het getal blijft staan en telt voortaan in de nieuwe eenheid (2 en dan el kiezen = 2 eetlepels)
+    document.querySelectorAll('#rings select[data-f=u]').forEach(sel=>sel.onchange=()=>{
+      const i=d.ings[+sel.dataset.n], was=i.u, u=sel.value, num=isQU(was)?i.q:i.g;
+      i.u=u; if(isQU(u)){ i.q=num||''; if(u==='st'&&!rn(i.pg)) i.pg=String(pieceG(i.name)) } else { i.g=num||''; delete i.q }
+      if(u!=='st') delete i.pg; syncG(i); draw() });
     document.querySelectorAll('#rings [data-rm]').forEach(b=>b.onclick=()=>{d.ings.splice(+b.dataset.rm,1);if(!d.ings.length)d.ings.push(blankIng());draw()});
     document.querySelectorAll('#rings [data-scan]').forEach(b=>b.onclick=()=>scanInto(+b.dataset.scan));
     $('radd2').onclick=()=>{d.ings.push(blankIng());draw();const l=document.querySelectorAll('#rings input[data-f=name]');l[l.length-1].focus()};
@@ -322,10 +367,16 @@ function recipeEdit(d){
   const tot=()=>{
     const t=recTotals(d);
     $('rtot').innerHTML='<span>Per portie</span><b>'+Math.round(t.per.k)+' kcal</b>';
-    d.ings.forEach((i,n)=>{const e=$('ik'+n);if(e)e.textContent=rn(i.g)&&rn(i.k)?Math.round(ingNut(i).k)+' kcal in deze hoeveelheid':''});
+    d.ings.forEach((i,n)=>{const e=$('ik'+n);if(!e)return;
+      const kc=rn(i.g)&&rn(i.k)?Math.round(ingNut(i).k)+' kcal':'';
+      if(i.u==='st'&&rn(i.q)&&!rn(i.pg)){e.textContent='Vul het gewicht per stuk in, dan reken ik de calorieën uit.';return}
+      e.textContent=isQU(i.u)&&rn(i.g)?'≈ '+Math.round(rn(i.g))+' g'+(kc?' · '+kc:''):kc?kc+' in deze hoeveelheid':''});
   };
   const autofill=n=>{
-    const i=d.ings[n]; if(rn(i.k)||rn(i.p)||rn(i.c)||rn(i.f)) return;
+    const i=d.ings[n];
+    if(i.u==='st'&&!rn(i.pg)&&pieceG(i.name)){ i.pg=String(pieceG(i.name)); const el=document.querySelector(`#rings input[data-n="${n}"][data-f="pg"]`); if(el) el.value=i.pg }
+    syncG(i); tot();
+    if(rn(i.k)||rn(i.p)||rn(i.c)||rn(i.f)) return;
     const v=recLookup(i.name); if(!v) return;
     Object.assign(i,{k:v.k,p:v.p,c:v.c,f:v.f});
     ['k','p','c','f'].forEach(f=>{const el=document.querySelector(`#rings input[data-n="${n}"][data-f="${f}"]`);if(el)el.value=i[f]});
@@ -338,7 +389,8 @@ function recipeEdit(d){
       if(p&&p.kcal100!=null){
         if(!i.name.trim()) i.name=p.name||'';
         i.k=p.kcal100; i.p=p.p100??''; i.c=p.c100??''; i.f=p.f100??'';
-        if(!rn(i.g)&&p.serving) i.g=p.serving;
+        if(!rn(i.g)&&p.serving&&!isQU(i.u)) i.g=p.serving;
+        if(i.u==='st'&&!rn(i.pg)&&p.serving){ i.pg=p.serving; syncG(i) }
         if(code) codes[code]={name:p.name,kcal100:p.kcal100,serving:p.serving,sc:p.sc,p100:p.p100,c100:p.c100,f100:p.f100}, save('cal.codes',codes);
       } else toast('Product niet gevonden. Vul de waarden zelf in.');
       draw();
@@ -353,7 +405,8 @@ function recipeEdit(d){
     let out=JSON.parse(JSON.stringify(d)); delete out.isNew; delete out.fromScan; delete out.raw; out.tpics=(out.tpics||[]).filter(x=>imgOf(x)||isRef(x));
     if(!out.img||!(imgOf(out.img)||isRef(out.img))) delete out.img;
     out.tags=(out.tags||[]).filter(Boolean); if(!out.tags.length) delete out.tags;
-    out.name=out.name.trim(); out.ings=out.ings.filter(i=>i.name.trim()||rn(i.g));
+    out.name=out.name.trim(); out.ings=out.ings.filter(i=>i.name.trim()||rn(i.g)||rn(i.q));
+    out.ings.forEach(i=>{ if(!isQU(i.u)) delete i.q; if(i.u!=='st') delete i.pg; syncG(i) });
     if(!out.ings.length){toast('Voeg minstens één ingrediënt toe.');return}
     if(out.video&&!safeUrl(out.video)){toast('De videolink klopt niet. Controleer hem of maak het veld leeg.');return}
     out.video=out.video?safeUrl(out.video):'';
@@ -366,7 +419,9 @@ function recipeEdit(d){
 }
 
 // ----- recept inscannen: foto -> tekst (op je telefoon, geen internet nodig na de eerste keer) -> concept -----
-const RU={g:1,gr:1,gram:1,kg:1000,kilo:1000,ml:1,cl:10,dl:100,l:1000,liter:1000,el:15,eetlepel:15,eetlepels:15,tl:5,theelepel:5,theelepels:5,kopje:150,kopjes:150};
+const RU={g:1,gr:1,gram:1,kg:1000,kilo:1000,ml:1,cl:10,dl:100,l:1000,liter:1000,el:15,eetlepel:15,eetlepels:15,tbsp:15,tbs:15,tl:5,theelepel:5,theelepels:5,tsp:5,ts:5,cups:240,cup:240,kopje:150,kopjes:150};
+// welke woorden uit een gescand recept bij welke eenheid in de app horen
+const RUQ={el:'el',eetlepel:'el',eetlepels:'el',tbsp:'el',tbs:'el',tl:'tl',theelepel:'tl',theelepels:'tl',tsp:'tl',ts:'tl',cup:'cup',cups:'cup'};
 const RCOUNT='stuk|stuks|stukje|stukjes|teen|tenen|bol|bos|bosje|blik|blikje|pak|pakje|zakje|plak|plakken|snufje|handje|takje|takjes|bundel|mespunt';
 const RQTY='\\d+(?:[.,]\\d+)?(?:\\s*[-–]\\s*\\d+(?:[.,]\\d+)?)?|\\d+\\s*/\\s*\\d+|[½¼¾]|(?:een|twee|drie|vier|vijf)\\b';
 const RLINE=new RegExp('^[-•*·o>]?\\s*(?:('+RQTY+')\\s*)?(?:('+Object.keys(RU).join('|')+'|'+RCOUNT+')\\.?\\s+)?(?:van\\s+)?(.{2,})$','i');
@@ -388,9 +443,13 @@ function parseRecipeText(text){
     name=name.replace(/\(.*?\)/g,'').replace(/[,;:.]+$/,'').trim().replace(/^van\s+/i,'');
     if(name.length<2||!/[a-zà-ÿ]{2}/i.test(name)) return null;
     u=u?u.toLowerCase():''; let g='';
+    name=name.toLowerCase();
+    // lepels, cups en stuks blijven zo staan; de app rekent het gewicht zelf uit
+    if(n!=null&&RUQ[u]){ const i={name,q:String(n),u:RUQ[u],g:'',k:'',p:'',c:'',f:''}; syncG(i); return {ing:i,hasQty:true} }
+    if(n!=null&&!u&&n>=20) return {ing:{name,g:String(n),k:'',p:'',c:'',f:''},hasQty:true};   // "200 bloem": dat zijn grammen
+    if(n!=null&&(!u||/^stuks?$/.test(u))){ const i={name,q:String(n),u:'st',pg:String(pieceG(name)),g:'',k:'',p:'',c:'',f:''}; syncG(i); return {ing:i,hasQty:true} }
     if(n!=null&&u&&RU[u]) g=Math.round(n*RU[u]);
-    else if(n!=null&&(!u||/^stuks?$/.test(u))){ const hit=findFood(norm(name)); if(hit&&hit.food[2]) g=Math.round(n*hit.food[2]); }
-    return {ing:{name:name.toLowerCase(),g:g===''?'':String(g),k:'',p:'',c:'',f:'',...(['ml','cl','dl','l','liter'].includes(u)?{u:'ml'}:{})},hasQty:n!=null};
+    return {ing:{name,g:g===''?'':String(g),k:'',p:'',c:'',f:'',...(['ml','cl','dl','l','liter'].includes(u)?{u:'ml'}:{})},hasQty:n!=null};
   };
   for(const l of lines){
     const por=l.match(/(\d+)\s*(personen|persoon|porties|portie)\b/i); if(por&&mode==='head'&&!d.porFound){d.por=por[1];d.porFound=true}
@@ -506,7 +565,7 @@ function cookMode(r,sn){
       ${tm.length?`<div class="ctm">${tm.map((x,k)=>`<button data-s="${x.s}" data-l="${esc(x.l)}">${ic('timer')}Kookwekker ${esc(x.l)}</button>`).join('')}</div>`:''}`;
       $c('cprev').disabled=i===0; $c('cnext').innerHTML=i===steps.length-1?ic('check')+'Klaar':'Volgende'+ic('chevR');
     }else{
-      $c('cbody').innerHTML=`<div class="cings">${(r.ings||[]).map((g,k)=>{const a=rn(g.g)*f;return `<button class="cing${got.has(k)?' on':''}" data-k="${k}"><span class="rck">${ic('check')}</span><b>${esc(g.name)||'(zonder naam)'}</b>${a?`<span class="amt">${fmtAmt(a,unitOf(g.name,g.u))}</span>`:''}</button>`}).join('')}</div><p class="note">Tik een ingrediënt aan als je het klaar hebt staan.</p>`;
+      $c('cbody').innerHTML=`<div class="cings">${(r.ings||[]).map((g,k)=>{const a=rn(g.g)*f;return `<button class="cing${got.has(k)?' on':''}" data-k="${k}"><span class="rck">${ic('check')}</span><b>${esc(g.name)||'(zonder naam)'}</b>${ingAmt(g,f)?`<span class="amt">${ingAmt(g,f)}</span>`:''}</button>`}).join('')}</div><p class="note">Tik een ingrediënt aan als je het klaar hebt staan.</p>`;
     }
     v.querySelector('.cnav').hidden=view!=='steps';
   };

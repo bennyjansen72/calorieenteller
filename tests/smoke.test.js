@@ -42,12 +42,12 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   await p.click('#rnew');
   await p.fill('#rname','Pannenkoeken');await p.fill('#rpor','4');
   const ing=n=>p.locator('#rings .ing').nth(n);
-  await ing(0).locator('[data-f=name]').fill('Bloem');await ing(0).locator('[data-f=g]').fill('250');
+  await ing(0).locator('[data-f=name]').fill('Bloem');await ing(0).locator('[data-f=amt]').fill('250');
   await ing(0).locator('[data-f=k]').fill('350');await ing(0).locator('[data-f=p]').fill('10');await ing(0).locator('[data-f=c]').fill('73');await ing(0).locator('[data-f=f]').fill('1');
   await p.click('#radd2');
   await ing(1).locator('[data-f=name]').fill('Melk');await ing(1).locator('[data-f=name]').dispatchEvent('change');
   assert((await ing(1).locator('[data-f=k]').inputValue())!=='','bekende ingredient wordt ingevuld');
-  await ing(1).locator('[data-f=k]').fill('46');await ing(1).locator('[data-f=g]').fill('500');
+  await ing(1).locator('[data-f=k]').fill('46');await ing(1).locator('[data-f=amt]').fill('500');
   assert((await p.textContent('#rtot')).includes('276'),'276 kcal per portie');
   await p.click('#rsave');await p.waitForSelector('text=kcal per portie');
   assert(await p.isVisible('#rback'),'recept is een scherm met terugknop');
@@ -94,7 +94,7 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   await p.waitForSelector('.rphoto');
   await p.fill('#rnotes','1. Schil de aardappels.\n2. Kook ze gaar.');
   await p.fill('#rvid','youtube.com/watch?v=abc');
-  await p.fill('[data-f=name]','aardappel');await p.fill('[data-f=g]','500');await p.fill('[data-f=k]','80');
+  await p.fill('[data-f=name]','aardappel');await p.fill('[data-f=amt]','500');await p.fill('[data-f=k]','80');
   await p.click('#rsave');await p.waitForSelector('.rhero img');
   assert(await p.evaluate(()=>recipes.find(r=>r.name==='Stamppot').img.startsWith('idb:')),'foto in de database, niet in het recept');
   assert(await p.isVisible('text=Schil de aardappels'),'bereiding zichtbaar');
@@ -112,7 +112,7 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC','base64');
   await p.click('#tab-recipes');await p.click('#rnew');await p.fill('#rname','Erwtensoep');
   await p.setInputFiles('#rtf3',{name:'t.png',mimeType:'image/png',buffer:png});await p.waitForSelector('#rtth .tth');
-  await p.fill('[data-f=name]','erwten');await p.fill('[data-f=g]','300');await p.fill('[data-f=k]','80');
+  await p.fill('[data-f=name]','erwten');await p.fill('[data-f=amt]','300');await p.fill('[data-f=k]','80');
   await p.click('#rsave');await p.waitForSelector('.tthumbs .tth img');
   await p.click('.tthumbs .tth img');assert(await p.isVisible('.iview'),'foto schermvullend');
   await p.click('.iview img');assert(await p.evaluate(()=>document.querySelector('.iview').classList.contains('zoom')),'inzoomen');
@@ -274,6 +274,33 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   assert.deepStrictEqual(await p.evaluate(()=>['stash','aisle','shophist'].every(k=>KEYS.includes(k))),true,'Stash in de back-up');
   // Samen delen zonder internet: nette melding, de rest blijft werken
   await c.route('https://www.gstatic.com/**',r=>r.abort());
+  // eenheden: eetlepel, theelepel, cup en stuks
+  await p.click('#tab-recipes');await p.click('#rnew');await p.fill('#rname','Eenhedentest');await p.fill('#rpor','2');
+  const ui=n=>p.locator('#rings .ing').nth(n);
+  const setIng=async(n,name,amt,u,k)=>{ if(n) await p.click('#radd2'); await ui(n).locator('[data-f=name]').fill(name);
+    await ui(n).locator('[data-f=amt]').fill(amt); await ui(n).locator('select[data-f=u]').selectOption(u); await ui(n).locator('[data-f=k]').fill(k) };
+  await setIng(0,'olijfolie','2','el','900');
+  assert.strictEqual(await ui(0).locator('[data-f=amt]').inputValue(),'2','getal blijft staan bij een andere eenheid');
+  assert.strictEqual(await p.textContent('#ik0'),'≈ 28 g · 248 kcal','2 el olie is ongeveer 28 g');
+  await setIng(1,'honing','1','tl','320');
+  await setIng(2,'eieren','3','st','143');
+  assert.strictEqual(await ui(2).locator('[data-f=pg]').inputValue(),'55','gewicht van een ei uit de lijst');
+  assert.strictEqual(await p.textContent('#ik2'),'≈ 165 g · 236 kcal','3 eieren');
+  await setIng(3,'tarwebloem','1,5','cup','350');
+  assert.strictEqual(await p.textContent('#ik3'),'≈ 198 g · 693 kcal','1½ cup bloem weegt minder dan water');
+  await setIng(4,'rozijnen','2','st','300'); await ui(4).locator('select[data-f=u]').selectOption('g');
+  assert.strictEqual(await ui(4).locator('[data-f=amt]').inputValue(),'2','terug naar gram: het getal blijft');
+  await ui(4).locator('[data-f=amt]').fill('40');
+  await p.click('#rsave');await p.waitForSelector('#ingrows');
+  const amts=()=>p.$$eval('#ingrows .ingr',rs=>rs.map(r=>r.querySelector('b').textContent+' '+(r.querySelector('.amt')||{}).textContent));
+  assert.deepStrictEqual(await amts(),['olijfolie 2 el','honing 1 tl','eieren 3 stuks','tarwebloem 1½ cup','rozijnen 40 g']);
+  await p.click('#splus');await p.click('#splus');
+  assert.deepStrictEqual(await amts(),['olijfolie 4 el','honing 2 tl','eieren 6 stuks','tarwebloem 3 cup','rozijnen 80 g'],'omrekenen naar 4 porties');
+  await p.evaluate(()=>{shop=[];saveShop()}); await p.click('#rshop1');
+  const sh=await p.evaluate(()=>shop.map(i=>i.name+':'+(i.g==null?'':fmtAmt(i.g,i.u))));
+  assert.deepStrictEqual(sh.sort(),['eieren:6×','honing:','olijfolie:','rozijnen:80 g','tarwebloem:396 g'],'boodschappen: '+sh);
+  const sr=await p.evaluate(()=>parseRecipeText('Ingrediënten\n2 tbsp olive oil\n1 tsp zout\n1 cup suiker\n200 bloem').ings.map(i=>[i.name,i.u||'',i.q||'',i.g]));
+  assert.deepStrictEqual(sr,[['olive oil','el','2','27.6'],['zout','tl','1','6'],['suiker','cup','1','204'],['bloem','','','200']],'scannen met tbsp, tsp en cup');
   await p.click('#tab-me');assert(await p.isVisible('text=Deel recepten en boodschappen met je huishouden'),'rij Samen delen');
   await p.click('#msamen');await p.waitForSelector('#smretry');assert(await p.isVisible('text=Geen verbinding'),'zonder Firebase een nette melding');
   await p.click('#rback');assert(await p.isVisible('text=Back-up maken'),'terug naar Ik');

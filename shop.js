@@ -86,7 +86,10 @@ function shopAdd(name,g,u,src){
 function shopFromRecipe(r,n){
   const f=(rn(n)||rn(r.por)||1)/Math.max(.5,rn(r.por)||1); let c=0;
   (r.ings||[]).forEach(i=>{ if(!String(i.name||'').trim()) return;
-    const g=rn(i.g)*f; shopAdd(i.name,g>0?g:null,unitOf(i.name,i.u),r.name); c++ });
+    // stuks blijven stuks; bij een eetlepel of theelepel koop je een heel pak, dus zonder hoeveelheid
+    if(i.u==='st'){ const q=rn(i.q)*f; shopAdd(i.name,q>0?Math.round(q*10)/10:null,'st',r.name); c++; return }
+    if(i.u==='el'||i.u==='tl'){ shopAdd(i.name,null,'',r.name); c++; return }
+    const g=rn(i.g)*f; shopAdd(i.name,g>0?g:null,i.u==='cup'?(densOf(i.name)===1?'ml':'g'):unitOf(i.name,i.u),r.name); c++ });
   return c;
 }
 // ongedaan maken van iets dat de hele lijst verandert
