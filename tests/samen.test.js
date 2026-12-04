@@ -12,9 +12,11 @@ const wait=(p,fn,arg,ms=10000)=>p.waitForFunction(fn,arg,{timeout:ms});
 (async()=>{
   await new Promise(r=>srv.listen(0,r));const url='http://localhost:'+srv.address().port+'/index.html';
   const b=await chromium.launch(), errs=[];
-  const phone=async(name)=>{
+  const phone=async(name,app)=>{
     const c=await b.newContext({...devices['iPhone 14'],serviceWorkers:'block'});
     await c.addInitScript(()=>{window.SAMEN_EMU={projectId:'demo-calorieenteller'}});
+    // app: de app op het beginscherm van de iPhone (los van Safari)
+    if(app) await c.addInitScript(()=>Object.defineProperty(navigator,'standalone',{get:()=>true}));
     // de Firebase-bibliotheek komt in de test uit node_modules in plaats van van gstatic.com
     await c.route('https://www.gstatic.com/firebasejs/13.4.0/*',r=>r.fulfill({path:path.join(sdk,path.basename(new URL(r.request().url()).pathname)),contentType:'text/javascript',headers:{'access-control-allow-origin':'*'}}));
     const p=await c.newPage(); p.on('pageerror',e=>errs.push(name+': '+e.message)); if(process.env.DEBUG) p.on('console',m=>console.log('  ['+name+']',m.text().slice(0,300))); p.on('dialog',d=>d.accept());
@@ -115,6 +117,29 @@ const wait=(p,fn,arg,ms=10000)=>p.waitForFunction(fn,arg,{timeout:ms});
   await dd.fill('#smpaste','Doe je mee met “Familie Test”? Open deze link op je telefoon:\n'+cur); await dd.click('#smpgo');
   await dd.waitForSelector('#smjoin'); await dd.click('#smjoin'); await dd.waitForSelector('.smhh'); await has(dd,'shop','yoghurt');
   console.log('✓ uitnodiging in de app plakken werkt (voor de app op het beginscherm)');
+
+  // --- Opa logt in Safari in met Google en doet mee; in de app op zijn beginscherm werkt Google niet, dus hij stelt een wachtwoord in ---
+  const G=await phone('Opa'), gg=G.p;
+  await gg.goto(cur.replace(/^http:\/\/localhost:\d+\/index.html/,url)); await gg.reload(); await gg.waitForSelector('#smg');
+  await gg.evaluate(()=>samenEmu.google('{"sub":"opa-google","email":"opa@test.nl","email_verified":true,"name":"Opa Test"}'));
+  await gg.waitForSelector('#smjoin'); await gg.click('#smjoin'); await gg.waitForSelector('.smhh'); await has(gg,'shop','yoghurt');
+  assert((await gg.textContent('#smapphint')).includes('Inloggen met Google werkt daar niet'),'uitleg voor de app op het beginscherm');
+  await gg.click('#smsetpw'); await gg.fill('#smnpw','kort'); await gg.click('#smnpwok');
+  assert((await gg.textContent('#smpwerr')).includes('minstens 6'),'te kort wachtwoord geweigerd');
+  await gg.fill('#smnpw','opa-geheim'); await gg.click('#smnpwok'); await gg.waitForSelector('#smsetpw:has-text("Ingesteld")');
+  assert(!(await gg.isVisible('#smhintpw')),'uitleg aangepast na het instellen');
+  const H=await phone('Opa app',true), hh=H.p;
+  await hh.goto(url); await hh.click('#tab-me'); await hh.click('#msamen'); await hh.waitForSelector('#smgapp');
+  assert(!(await hh.isVisible('.gbtn'))&&(await hh.textContent('#smgapp')).includes('Google werkt niet'),'in de app geen Google-knop maar uitleg');
+  assert(await hh.isHidden('#smnamew'),'begint bij Ik heb al een account');
+  await hh.fill('#smmail','opa@test.nl'); await hh.fill('#smpw','opa-geheim'); await hh.click('#smgo');
+  await hh.waitForSelector('.smhh'); assert((await hh.textContent('.smhh')).includes('Familie Test'),'zelfde huishouden in de app');
+  await has(hh,'shop','yoghurt');
+  assert.strictEqual(await hh.evaluate(()=>JSON.parse(localStorage.getItem('cal.samen')).uid),await gg.evaluate(()=>JSON.parse(localStorage.getItem('cal.samen')).uid),'zelfde account');
+  // Opa gaat weer uit het huishouden: hij houdt zijn kopie
+  await hh.click('#smleave'); await wait(hh,()=>!localStorage.getItem('cal.samen'),null,15000); assert((await items(hh)).includes('yoghurt'),'Opa houdt zijn kopie');
+  await G.c.close(); await H.c.close();
+  console.log('✓ Google in Safari, wachtwoord erbij, en zo inloggen in de app op het beginscherm');
 
   // --- de beheerder haalt Anna eruit: zij houdt haar kopie, de oude link werkt niet meer ---
   await a.click('#tab-me'); await a.click('#msamen'); await a.waitForSelector('#smmem [data-rm]');
