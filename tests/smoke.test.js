@@ -9,6 +9,10 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   const b=await chromium.launch(),c=await b.newContext({...devices['iPhone 14']}),p=await c.newPage();
   const errs=[];p.on('pageerror',e=>errs.push(e.message));
   await p.goto(url);
+  // een nieuwe gebruiker begint zonder gegevens: niemand anders zijn gewicht of leeftijd
+  assert.deepStrictEqual(await p.evaluate(()=>prof),{},'geen standaardgegevens van iemand anders');
+  assert((await p.textContent('#rest')).includes('Vul je gegevens in'),'vraagt om eigen gegevens');
+  await p.evaluate(()=>{prof={w:80,h:180,a:40,s:'m'};save('cal.prof',prof);render()});
   const P=t=>p.evaluate(x=>window.__t.parse(x).items.map(i=>[i.name,i.kcal]),t);
   assert.deepStrictEqual(await P('4x kop koffie'),[['koffie',10]]);
   assert.deepStrictEqual((await P('twee boterhammen met kaas')).map(x=>x[0]),['boterham','kaas']);

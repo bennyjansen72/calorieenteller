@@ -3,6 +3,7 @@ const APP_VERSION='4.0.1';
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const DEFW=75;   // gemiddeld gewicht voor schattingen zolang je je eigen gewicht nog niet hebt ingevuld
 const dkey=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const load=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch(e){return f}};
 const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
@@ -397,7 +398,7 @@ function analyse(list,total){
   else tips.push(['💧',`${water} ${water===1?'glas':'glazen'} water of thee tot nu toe.`+(koffie?` Plus ${koffie}× koffie.`:'')]);
   const M=list.filter(e=>e.m), mp=M.reduce((a,e)=>a+e.m.p,0), mc=M.reduce((a,e)=>a+e.m.c,0), mf=M.reduce((a,e)=>a+e.m.f,0);
   const mk=mp*4+mc*4+mf*9, unk=list.length-M.length;
-  if(M.length&&mp>0){const w=prof.w||106; tips.push(['💪',`Eiwit ${Math.round(mp)} g, dat is ${(mp/w).toFixed(1).replace('.',',')} g per kg lichaamsgewicht. Veel sporters mikken op ongeveer 1,2 tot 2 g per kg per dag (algemene richtlijn).`])}
+  if(M.length&&mp>0){const w=prof.w||DEFW; tips.push(['💪',`Eiwit ${Math.round(mp)} g, dat is ${(mp/w).toFixed(1).replace('.',',')} g per kg lichaamsgewicht. Veel sporters mikken op ongeveer 1,2 tot 2 g per kg per dag (algemene richtlijn).`])}
   const macroHtml=M.length&&mk>0?`<div class="bar" style="margin-top:16px"><i style="width:${mp*4/mk*100}%;background:#5e5ce6"></i><i style="width:${mc*4/mk*100}%;background:#ffd60a"></i><i style="width:${mf*9/mk*100}%;background:#ff6482"></i></div>
     <div class="leg"><span style="--c:#5e5ce6">Eiwit <b>${Math.round(mp)} g</b></span><span style="--c:#ffd60a">Koolhydraten <b>${Math.round(mc)} g</b></span><span style="--c:#ff6482">Vet <b>${Math.round(mf)} g</b></span></div>
     <p class="note" style="margin:8px 0 0;text-align:left">Macro's zijn schattingen op basis van gemiddelde waarden per product${unk?`, ${unk} ${unk===1?'regel telt':'regels tellen'} niet mee`:''}. Bij gescande producten komen ze van het etiket (Open Food Facts).</p>`:'';
@@ -675,7 +676,7 @@ const SPORTS={
 const LVL=['rustig','gemiddeld','hard'];
 let workouts=load('cal.workouts',[]);
 let plans=load('cal.plans',{});
-const weight=()=>prof.w||106;
+const weight=()=>prof.w||DEFW;
 // netto verbranding bovenop je rustverbruik: (MET-1) x kg x uren
 const burn=(type,min,lvl)=>Math.round((SPORTS[type].met[lvl]-1)*weight()*min/60);
 function addWorkout({type,min,lvl,t,kcal,d,x}){
@@ -804,10 +805,11 @@ function renderBalance(total,ws,isToday){
   <p class="note" style="margin:12px 0 0">${isToday?'De dag is nog niet voorbij: je verbrandt nog verder. ':''}Schatting: rustverbruik ${prof.bm?'door jou ingevuld':'via Mifflin-St Jeor (kan ongeveer 10% afwijken)'}, sport via MET, stappen via gewicht. Vul stappen onder Sport in.</p></div>`;
 }
 // ---------- dagverbruik ----------
-const stepKcal=n=>Math.round((n||0)*0.0004*(prof.w||106));
+const stepKcal=n=>Math.round((n||0)*0.0004*(prof.w||DEFW));
 function burnOf(dk){ const b=bmr(); if(!b) return null; const sport=workouts.filter(w=>w.d===dk).reduce((a,w)=>a+w.kcal,0), st=stepKcal(steps[dk]); return {b,sport,st,total:b+sport+st}; }
 // ---------- profiel / rustverbruik ----------
-let prof=load('cal.prof',{w:106,h:185,a:54,s:'m'});
+// je eigen gegevens staan alleen op deze telefoon; wie de app nieuw gebruikt, begint leeg en vult ze zelf in
+let prof=load('cal.prof',{});
 function bmr(){ if(prof.bm) return prof.bm; if(!prof.a||!prof.s||!prof.w||!prof.h) return null; return Math.round(10*prof.w+6.25*prof.h-5*prof.a+(prof.s==='m'?5:-161)); }
 function renderRest(){
   const el=$('rest');
