@@ -527,3 +527,53 @@ h2.aisle .an{margin-left:auto;font-size:13px;font-weight:600;color:var(--mu);bac
 .shq .seg button{height:52px;flex:1}
 #sha{margin-bottom:4px}
 #sha button{height:38px;font-size:14px}
+
+/* ---------- v4.0: Stash en Samen delen ---------- */
+.shview{margin:-4px 0 14px}
+#stlist .card{overflow:hidden}
+.strow{display:flex;align-items:center;gap:8px;border-top:1px solid var(--ln);min-height:58px}
+.strow:first-child{border-top:0}
+.strow .stx{flex:1;min-width:0;border:0;background:none;color:var(--tx);text-align:left;padding:10px 0}
+.strow .stx b{display:block;font-size:17px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.strow .stx b::first-letter{text-transform:uppercase}
+.strow .stx small{display:block;color:var(--mu);font-size:13px;margin-top:1px}
+.stp{flex:none;height:30px;width:78px;border:0;border-radius:15px;padding:0;font-size:13px;font-weight:600}
+.stp.ok{background:rgba(52,199,89,.15);color:#1d8a43}
+.stp.low{background:rgba(255,159,10,.17);color:#b26a00}
+.stp.out{background:rgba(255,59,48,.14);color:#d70015}
+@media(prefers-color-scheme:dark){.stp.ok{color:#30d158}.stp.low{color:#ffb340}.stp.out{color:#ff6961}}
+.stc{flex:none;width:38px;height:38px;margin-right:-8px;border:0;border-radius:19px;background:none;color:var(--ac2);display:grid;place-items:center;padding:0}
+.stc .i{width:21px;height:21px}
+.stc.on{color:var(--mu)}
+.stc.on .i{stroke-width:2.6}
+.stq .shf{flex:1 1 50%;text-align:left}
+.stq .shf:first-child{flex:0 0 112px}
+/* Samen delen */
+.smcard{padding:18px}
+.gbtn{background:var(--card);color:var(--tx);border:1px solid var(--ln);box-shadow:none;font-weight:600}
+.gbtn .g{width:20px;height:20px}
+@media(prefers-color-scheme:dark){.gbtn{background:var(--in)}}
+.smor{display:flex;align-items:center;gap:10px;color:var(--mu);font-size:13px;margin:16px 0 14px}
+.smor::before,.smor::after{content:"";flex:1;height:1px;background:var(--ln)}
+.smerr{color:var(--s);font-size:14px;margin:0 4px 10px;min-height:0}
+.smerr:empty{display:none}
+.smforgot{display:block;margin:8px auto 0}
+.btn.wait{opacity:.6}
+.sminv{display:flex;gap:12px;align-items:flex-start;padding:14px 16px}
+.sminv b{display:block;font-size:16px}.sminv span{color:var(--mu);font-size:14px}
+.sminv .linkbtn{padding:6px 0 0;display:block}
+.smchk{display:flex !important;gap:10px;align-items:center;text-align:left;font-size:15px !important;color:var(--tx) !important;background:var(--in);border-radius:14px;padding:12px 14px;margin:0 0 14px !important}
+.smchk input{width:22px;height:22px;flex:none;accent-color:var(--ac)}
+.smhh{display:flex;align-items:center;gap:14px;padding:16px 18px}
+.smhh .avatar{background:linear-gradient(155deg,#ff2d55,#ff6b81)}
+.smhh .t{flex:1;min-width:0}.smhh .t b{display:block;font-size:19px}.smhh .t>span{display:block;color:var(--mu);font-size:14px;margin-top:2px}
+.sync{display:inline-block;width:8px;height:8px;border-radius:4px;background:var(--g);margin:0 6px 1px 0;vertical-align:middle}
+.sync.wait{background:var(--m)}.sync.off{background:var(--mu)}
+.smm .lic{font-size:15px;font-weight:700}
+.smm .linkbtn{color:var(--s);font-size:15px}
+.smwhat{padding:14px 18px}
+.smwhat>div{display:flex;gap:12px;align-items:flex-start;padding:6px 0}
+.smwhat span:last-child{font-size:14px;color:var(--mu)}.smwhat b{display:block;color:var(--tx);font-size:15px}
+.smfoot{margin-top:18px;text-align:center}
+.smhint{margin:10px 16px 16px}
+.smfoot .linkbtn{padding:4px;font-size:13px}

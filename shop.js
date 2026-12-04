@@ -1,9 +1,28 @@
 // ---------- boodschappenlijst ----------
-// Gebruikt helpers uit app.js en recipes.js ($, esc, norm, load, save, ic, toast, recipes, rn, rid, findFood). Het scherm is de tab Boodschappen.
+// Gebruikt helpers uit app.js en recipes.js ($, esc, norm, load, save, ic, toast, recipes, rn, rid, findFood). Het scherm is de tab Boodschappen,
+// met bovenin een keuze tussen de gewone Lijst en de Stash (voorraad die je aanvult tegen de beste prijs).
+// Deel je met je huishouden, dan stuurt samen.js elke wijziging door en komen wijzigingen van anderen binnen via applyRemote.
 let shop=load('cal.shop',[]);
+let stash=load('cal.stash',[]);        // {id,name,status:'ok'|'low'|'out',price,store,date}
 let aisleOf=load('cal.aisle',{});      // jouw eigen keuze van afdeling, per product
 let shopHist=load('cal.shophist',{});  // wat je vaak haalt, voor de suggesties
-const saveShop=()=>{try{save('cal.shop',shop)}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol.')} if(typeof renderCounts==='function')renderCounts()};
+const saveShop=()=>{try{save('cal.shop',shop)}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol.')} if(typeof renderCounts==='function')renderCounts(); if(window.samen)samen.push('shop')};
+const saveStash=()=>{try{save('cal.stash',stash)}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol.')} if(window.samen)samen.push('stash')};
+let shopView=load('cal.shopview','list'), shopDraw=null;
+// vaste volgorde van velden, zodat twee kopieën van een lijst te vergelijken zijn
+const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.keys(x).sort().reduce((o,y)=>(o[y]=x[y],o),{}):x);
+// wijzigingen van anderen in het huishouden (of van je eigen tweede telefoon)
+function applyRemote(kind,items){
+  if(canon(kind==='shop'?shop:stash)===canon(items)) return false;
+  try{ if(kind==='shop'){shop=items;save('cal.shop',shop)} else {stash=items;save('cal.stash',stash)} }catch(e){}
+  if(typeof renderCounts==='function') renderCounts();
+  if(typeof tab!=='undefined'&&tab==='shop'&&$('pg-detail').hidden&&shopDraw) shopDraw();
+  return true;
+}
+const meUid=()=>window.samen&&samen.uid||'';
+const euro=p=>'€ '+Number(p).toFixed(2).replace('.',',');
+const shortDate=d=>{try{return new Date(d+'T12:00').toLocaleDateString('nl-NL',{day:'numeric',month:'short'})}catch(e){return ''}};
+const bestTxt=s=>s&&s.price>0?euro(s.price)+(s.store?' bij '+s.store:'')+(s.date?' · '+shortDate(s.date):''):'';
 const LIQUID=/\b(melk|water|olie|azijn|room|slagroom|bouillon|wijn|sap|yoghurt|yoghurt|vla|karnemelk|sojasaus|saus|bier|cola|limonade)\b/i;
 const unitOf=(name,u)=>u==='ml'||(!u&&LIQUID.test(name))?'ml':'g';
 function fmtAmt(g,u){
@@ -58,9 +77,9 @@ function shopAdd(name,g,u,src){
   name=String(name||'').trim(); if(!name) return false;
   g=g?(u==='st'?Math.round(g*10)/10:Math.round(g)):null; const k=norm(name);
   const hit=shop.find(i=>!i.done&&norm(i.name)===k&&(i.g==null)===(g==null)&&(i.u||'')===(g==null?'':u||''));
-  if(hit){ if(g!=null) hit.g=Math.round((hit.g+g)*10)/10; if(src&&!(hit.src||'').includes(src)) hit.src=hit.src?hit.src+', '+src:src; return true }
-  shop.push({id:rid(),name,g,u:g!=null?u:'',src:src||'',done:false});
-  return true;
+  if(hit){ if(g!=null) hit.g=Math.round((hit.g+g)*10)/10; if(src&&!(hit.src||'').includes(src)) hit.src=hit.src?hit.src+', '+src:src; return hit }
+  const it={id:rid(),name,g,u:g!=null?u:'',src:src||'',done:false}; shop.push(it);
+  return it;
 }
 // zet de ingrediënten van een recept (geschaald naar n porties) op de lijst
 function shopFromRecipe(r,n){
@@ -79,20 +98,30 @@ const byAisle=items=>AISLES.map(a=>[a,items.filter(i=>aisleFor(i.name)===a[0])])
 const shopText=()=>'Boodschappenlijst\n'+byAisle(shop.filter(i=>!i.done)).map(([a,is])=>'\n'+a[2]+' '+a[1]+'\n'+is.map(i=>'- '+i.name+(i.g?' ('+fmtAmt(i.g,i.u)+')':'')).join('\n')).join('\n');
 
 function renderShop(){
-  const names=()=>[...new Set([...shop.map(i=>i.name),...Object.values(shopHist).map(h=>h.name),...(typeof recipes!=='undefined'?recipes:[]).flatMap(r=>(r.ings||[]).map(i=>i.name))].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'nl'));
-  $('pg-shop').innerHTML=`<header class="lt"><div><small id="shcount"></small><h1>Boodschappen</h1></div><div class="acts"><button class="ib" id="shshare" aria-label="Deel lijst">${ic('share')}</button></div></header>
-  <div class="shopadd"><input class="rin" id="shin" type="text" list="shdl" placeholder="Wat moet je halen?" enterkeyhint="done" autocomplete="off" autocapitalize="sentences"><button id="shgo" aria-label="Toevoegen">${ic('plus')}</button></div>
+  const st=shopView==='stash';
+  $('pg-shop').innerHTML=`<header class="lt"><div><small id="shcount"></small><h1>Boodschappen</h1></div><div class="acts">${window.samen&&samen.on?`<button class="ib" id="shsamen" aria-label="Gedeeld met ${esc(samen.name)}">${ic('users')}</button>`:''}${st?'':`<button class="ib" id="shshare" aria-label="Deel lijst">${ic('share')}</button>`}</div></header>
+  <div class="segc shview" id="shview" role="tablist"><button data-v="list" role="tab" aria-selected="${!st}" class="${st?'':'on'}">Lijst<span id="shvn1"></span></button><button data-v="stash" role="tab" aria-selected="${st}" class="${st?'on':''}">Stash<span id="shvn2"></span></button></div>
+  <div id="shbody"></div>`;
+  if($('shsamen')) $('shsamen').onclick=()=>samen.open();
+  $('shview').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.v===shopView)return;shopView=b.dataset.v;save('cal.shopview',shopView);renderShop()};
+  if(st) stashBody(); else listBody();
+}
+const segCounts=()=>{const a=shop.filter(i=>!i.done).length,b=stash.filter(s=>s.status!=='ok').length;if($('shvn1'))$('shvn1').textContent=a?' '+a:'';if($('shvn2'))$('shvn2').textContent=b?' '+b:''};
+function listBody(){
+  const names=()=>[...new Set([...shop.map(i=>i.name),...Object.values(shopHist).map(h=>h.name),...stash.map(s=>s.name),...(typeof recipes!=='undefined'?recipes:[]).flatMap(r=>(r.ings||[]).map(i=>i.name))].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'nl'));
+  $('shbody').innerHTML=`<div class="shopadd"><input class="rin" id="shin" type="text" list="shdl" placeholder="Wat moet je halen?" enterkeyhint="done" autocomplete="off" autocapitalize="sentences"><button id="shgo" aria-label="Toevoegen">${ic('plus')}</button></div>
   <datalist id="shdl">${names().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
   <div class="shprog" id="shprog" hidden><i></i></div>
   <div id="shsug"></div>
   <div id="shlist"></div>`;
   let redrawT=null, lastSwipe=0;
-  const row=i=>{const sub=[i.g?fmtAmt(i.g,i.u):'',i.src?'voor '+esc(i.src):''].filter(Boolean).join(' · ');
+  const row=i=>{const s=i.st&&stash.find(x=>x.id===i.st), me=meUid();
+    const sub=[i.g?fmtAmt(i.g,i.u):'',i.src?'voor '+esc(i.src):'',s&&s.price>0?'beste prijs '+esc(euro(s.price)+(s.store?' bij '+s.store:'')):'',i.by&&me&&i.by!==me&&i.byName?'door '+esc(i.byName):''].filter(Boolean).join(' · ');
     return `<div class="srow${i.done?' done':''}" data-id="${i.id}" role="button" aria-pressed="${i.done}"><span class="rck">${ic('check')}</span><div class="stx"><b>${esc(i.name)}</b>${sub?`<small>${sub}</small>`:''}</div><button class="sdel" data-ed="${i.id}" aria-label="Wijzig ${esc(i.name)}">${ic('more')}</button></div>`};
   const draw=()=>{
-    clearTimeout(redrawT);
+    clearTimeout(redrawT); if(!$('shlist')) return;
     const todo=shop.filter(i=>!i.done), done=shop.filter(i=>i.done);
-    $('shcount').textContent=shop.length?(todo.length?todo.length+' nog te halen':'Alles gehaald'):'';
+    $('shcount').textContent=shop.length?(todo.length?todo.length+' nog te halen':'Alles gehaald'):''; segCounts();
     $('shprog').hidden=!done.length||!todo.length; $('shprog').firstElementChild.style.width=(shop.length?done.length/shop.length*100:0)+'%';
     // suggesties: wat je vaak haalt en nu niet op de lijst staat
     const onList=new Set(todo.map(i=>norm(i.name)));
@@ -108,6 +137,7 @@ function renderShop(){
     if($('shsugc')) $('shsugc').onclick=e=>{const b=e.target.closest('button');if(!b)return;shopAdd(b.dataset.n,null,'','');saveShop();draw()};
     $('shshare').disabled=!todo.length;
   };
+  shopDraw=draw;
   const add=()=>{const p=parseShop($('shin').value); if(!shopAdd(p.name,p.g,p.u,'')) return; $('shin').value=''; saveShop(); draw(); $('shin').focus()};
   const del=id=>{const b=JSON.stringify(shop),it=shop.find(i=>i.id===id);if(!it)return;shop=shop.filter(i=>i.id!==id);saveShop();draw();toast(it.name.charAt(0).toUpperCase()+it.name.slice(1)+' verwijderd.',shopUndo(b))};
   $('shgo').onclick=add; $('shin').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add()}};
@@ -117,6 +147,7 @@ function renderShop(){
     const ed=e.target.closest('[data-ed]'); if(ed){shopEdit(ed.dataset.ed,draw,del);return}
     const r=e.target.closest('.srow'); if(!r) return; const it=shop.find(i=>i.id===r.dataset.id); if(!it) return;
     it.done=!it.done; if(it.done) noteBought(it); saveShop();
+    if(it.done&&it.st) stashRestocked(it.st);
     // eerst het vinkje laten zien, dan pas verplaatsen naar Gehaald
     r.classList.toggle('done',it.done); r.setAttribute('aria-pressed',it.done); clearTimeout(redrawT); redrawT=setTimeout(draw,450);
   };
@@ -138,11 +169,11 @@ function renderShop(){
 }
 // een product wijzigen: naam, hoeveelheid en afdeling (die onthoud ik voor de volgende keer)
 function shopEdit(id,redraw,del){
-  const it=shop.find(i=>i.id===id); if(!it) return;
-  let a=aisleFor(it.name), u=it.u||'st';
-  const amt=it.g?String(it.g).replace('.',','):'';
+  const it0=shop.find(i=>i.id===id); if(!it0) return;
+  let a=aisleFor(it0.name), u=it0.u||'st';
+  const amt=it0.g?String(it0.g).replace('.',','):'';
   openSheet(`<h3 style="text-transform:none">Wijzigen</h3><p>Pas het product aan, of zet het bij een andere afdeling.</p>
-  <label for="shn">Product</label><input type="text" id="shn" class="shf" value="${esc(it.name)}" autocomplete="off">
+  <label for="shn">Product</label><input type="text" id="shn" class="shf" value="${esc(it0.name)}" autocomplete="off">
   <label for="shg">Hoeveelheid</label><div class="shq"><input type="text" inputmode="decimal" id="shg" class="shf" value="${amt}" placeholder="—"><div class="seg" id="shu">${[['st','stuks'],['g','gram'],['ml','ml']].map(([k,l])=>`<button data-u="${k}" class="${u===k?'sel':''}">${l}</button>`).join('')}</div></div>
   <label>Afdeling</label><div class="fchips wrap" id="sha">${AISLES.map(x=>`<button data-a="${x[0]}" class="${a===x[0]?'on':''}">${x[2]} ${x[1]}</button>`).join('')}</div>
   <button class="btn" id="shok" style="margin-top:16px">Bewaren</button><button class="btn del" id="shdel">Verwijderen</button>`);
@@ -150,6 +181,8 @@ function shopEdit(id,redraw,del){
   $('sha').onclick=e=>{const b=e.target.closest('button');if(!b)return;a=b.dataset.a;[...$('sha').children].forEach(x=>x.classList.toggle('on',x===b))};
   $('shok').onclick=()=>{
     const n=$('shn').value.trim().replace(/\s+/g,' '); if(!n){$('shn').focus();return}
+    // opnieuw opzoeken: iemand anders kan de lijst intussen hebben bijgewerkt
+    const it=shop.find(i=>i.id===id); if(!it){closeSheet();toast('Iemand anders heeft dit product net van de lijst gehaald.');redraw();return}
     const g=parseFloat($('shg').value.replace(',','.'));
     it.name=n; it.g=g>0?(u==='st'?Math.round(g*10)/10:Math.round(g)):null; it.u=it.g?u:'';
     const k=norm(n); if(a===guessAisle(n)) delete aisleOf[k]; else aisleOf[k]=a; save('cal.aisle',aisleOf);
@@ -158,3 +191,89 @@ function shopEdit(id,redraw,del){
   $('shdel').onclick=()=>{closeSheet();del(id)};
 }
 function shopSheet(){ showTab('shop') }
+
+// ---------- Stash: wat je in huis wilt houden, met de beste prijs ----------
+const STATUS={ok:['Genoeg','ok'],low:['Bijna op','low'],out:['Op','out']}, NEXT={ok:'low',low:'out',out:'ok'};
+const STORES=['Albert Heijn','Jumbo','Lidl','Aldi','Plus','Dirk','Coop','Hoogvliet','Vomar','DekaMarkt','Spar','Kruidvat','Action','Makro'];
+const onListFor=sid=>shop.find(i=>!i.done&&i.st===sid);
+function stashToList(sid){
+  const s=stash.find(x=>x.id===sid); if(!s) return;
+  if(onListFor(sid)){toast(s.name.charAt(0).toUpperCase()+s.name.slice(1)+' staat al op de lijst.');return}
+  const b=JSON.stringify(shop), it=shopAdd(s.name,null,'',''); if(!it) return; it.st=sid; saveShop();
+  toast(s.name.charAt(0).toUpperCase()+s.name.slice(1)+' staat op de lijst'+(s.price>0?', met je beste prijs erbij.':'.'),shopUndo(b));
+}
+// gehaald op de lijst: weer genoeg in huis, en vraag eventueel wat het kostte
+function stashRestocked(sid){
+  const s=stash.find(x=>x.id===sid); if(!s) return;
+  if(s.status!=='ok'){s.status='ok';saveStash()}
+  toast(s.name.charAt(0).toUpperCase()+s.name.slice(1)+' staat weer op Genoeg in je Stash.',()=>stashPrice(sid),'Prijs');
+}
+function stashPrice(sid){
+  const s=stash.find(x=>x.id===sid); if(!s) return;
+  openSheet(`<h3 style="text-transform:none">Wat kostte ${esc(s.name)}?</h3><p>${s.price>0?'Je beste prijs is '+esc(euro(s.price)+(s.store?' bij '+s.store:''))+'. Is deze lager, dan wordt dat je nieuwe beste prijs.':'Vul de prijs in, dan onthoud ik die als beste prijs.'}</p>
+  <div class="shq stq"><input type="text" inputmode="decimal" id="ppr" class="shf" placeholder="€ 0,00" autocomplete="off"><input type="text" id="pwi" class="shf" list="stwl" placeholder="Winkel" value="${esc(s.store||'')}" autocomplete="off"></div>
+  <datalist id="stwl">${storeNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+  <button class="btn" id="ppok">Bewaren</button>`);
+  $('ppr').focus();
+  $('ppok').onclick=()=>{
+    const p=parsePrice($('ppr').value), w=$('pwi').value.trim(), cur=stash.find(x=>x.id===sid);
+    if(!(p>0)){$('ppr').focus();return} closeSheet(); if(!cur) return;
+    if(!(cur.price>0)||p<cur.price){cur.price=p;cur.store=w;cur.date=dkey(new Date());saveStash();toast('Nieuwe beste prijs: '+euro(p)+(w?' bij '+w:'')+'.')}
+    else if(p===cur.price){cur.date=dkey(new Date());if(w)cur.store=w;saveStash();toast('Even goedkoop als je beste prijs.')}
+    else toast('Je beste prijs blijft '+euro(cur.price)+(cur.store?' bij '+cur.store:'')+'.');
+    if(shopDraw&&tab==='shop')shopDraw();
+  };
+}
+const parsePrice=t=>{const v=parseFloat(String(t||'').replace(/[€\s]/g,'').replace(',','.'));return v>0?Math.round(v*100)/100:null};
+const storeNames=()=>[...new Set([...stash.map(s=>s.store).filter(Boolean),...STORES])];
+function stashBody(){
+  $('shbody').innerHTML=`<div class="shopadd"><input class="rin" id="stin" type="text" placeholder="Wat wil je in huis houden?" enterkeyhint="done" autocomplete="off" autocapitalize="sentences"><button id="stgo" aria-label="Toevoegen aan Stash">${ic('plus')}</button></div>
+  <div id="stlist"></div>`;
+  const row=s=>{const on=!!onListFor(s.id), b=bestTxt(s);
+    return `<div class="strow" data-id="${s.id}"><button class="stx" data-ed="${s.id}"><b>${esc(s.name)}</b><small>${b?esc(b):'Nog geen prijs'}</small></button>
+    <button class="stp ${s.status}" data-s="${s.id}" aria-label="Voorraad ${esc(s.name)}: ${STATUS[s.status][0]}. Tik om te wijzigen">${STATUS[s.status][0]}</button>
+    <button class="stc${on?' on':''}" data-l="${s.id}" aria-label="${on?esc(s.name)+' staat op de lijst':'Zet '+esc(s.name)+' op de lijst'}">${ic(on?'check':'cart')}</button></div>`};
+  const draw=()=>{
+    if(!$('stlist')) return;
+    const low=stash.filter(s=>s.status!=='ok').sort((a,b)=>(a.status==='out'?0:1)-(b.status==='out'?0:1)||a.name.localeCompare(b.name,'nl')), ok=stash.filter(s=>s.status==='ok').sort((a,b)=>a.name.localeCompare(b.name,'nl'));
+    $('shcount').textContent=stash.length?(low.length?low.length+' bijna op of op':'Alles in huis'):''; segCounts();
+    $('stlist').innerHTML=!stash.length?`<div class="card emptyst"><div class="eic">${ic('box')}</div><b>Je Stash is nog leeg</b><p>Zet hier wat je altijd in huis wilt hebben en dat lang goed blijft, zoals rijst, pasta, koffie of wc-papier. Onthoud de beste prijs, tik op de voorraad als iets bijna op is, en zet het met één tik op de lijst.</p></div>`
+      :(low.length?`<h2>Bijna op of op</h2><div class="card">${low.map(row).join('')}</div>`:'')
+      +(ok.length?`<h2>Op voorraad</h2><div class="card">${ok.map(row).join('')}</div>`:'')
+      +`<p class="note">Tik op de voorraad om die te wijzigen. Met het karretje zet je iets op de lijst.</p>`;
+  };
+  shopDraw=draw;
+  const add=()=>{const n=parseShop($('stin').value).name.trim(); if(!n) return; const k=norm(n);
+    if(stash.some(s=>norm(s.name)===k)){toast(n.charAt(0).toUpperCase()+n.slice(1)+' staat al in je Stash.');return}
+    stash.push({id:rid(),name:n,status:'ok',price:null,store:'',date:''}); $('stin').value=''; saveStash(); draw(); $('stin').focus()};
+  $('stgo').onclick=add; $('stin').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add()}};
+  $('stlist').onclick=e=>{
+    const p=e.target.closest('[data-s]'); if(p){const s=stash.find(x=>x.id===p.dataset.s);if(!s)return;s.status=NEXT[s.status]||'ok';saveStash();draw();return}
+    const l=e.target.closest('[data-l]'); if(l){stashToList(l.dataset.l);draw();return}
+    const ed=e.target.closest('[data-ed]'); if(ed) stashEdit(ed.dataset.ed,draw);
+  };
+  draw();
+}
+function stashEdit(id,redraw){
+  const s0=stash.find(x=>x.id===id); if(!s0) return; let status=s0.status;
+  openSheet(`<h3 style="text-transform:none">Stash</h3><p>${s0.date&&s0.price>0?'Beste prijs gezien op '+esc(shortDate(s0.date))+'.':'Houd de beste prijs bij, dan weet iedereen waar het het goedkoopst is.'}</p>
+  <label for="stn">Product</label><input type="text" id="stn" class="shf" value="${esc(s0.name)}" autocomplete="off">
+  <label>Voorraad</label><div class="seg" id="sts">${Object.entries(STATUS).map(([k,v])=>`<button data-k="${k}" class="${status===k?'sel':''}">${v[0]}</button>`).join('')}</div>
+  <label for="stpr">Beste prijs en winkel</label><div class="shq stq"><input type="text" inputmode="decimal" id="stpr" class="shf" value="${s0.price>0?String(s0.price.toFixed(2)).replace('.',','):''}" placeholder="€ 0,00" autocomplete="off"><input type="text" id="stwi" class="shf" list="stwl" value="${esc(s0.store||'')}" placeholder="Winkel" autocomplete="off"></div>
+  <datalist id="stwl">${storeNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+  <button class="btn" id="stok" style="margin-top:6px">Bewaren</button><button class="btn sec2" id="stlst" style="margin-top:8px">${ic('cart')}Op de boodschappenlijst</button><button class="btn del" id="stdel">Verwijderen</button>`);
+  $('sts').onclick=e=>{const b=e.target.closest('button');if(!b)return;status=b.dataset.k;[...$('sts').children].forEach(x=>x.classList.toggle('sel',x===b))};
+  const commit=()=>{
+    const n=$('stn').value.trim().replace(/\s+/g,' '); if(!n){$('stn').focus();return false}
+    const s=stash.find(x=>x.id===id); if(!s){closeSheet();toast('Iemand anders heeft dit product net uit de Stash gehaald.');redraw();return false}
+    const p=parsePrice($('stpr').value), w=$('stwi').value.trim();
+    if(p&&s.price>0&&p>s.price&&!confirm('Dit is duurder dan je beste prijs van '+euro(s.price)+(s.store?' bij '+s.store:'')+'. Toch bewaren als beste prijs?')) return false;
+    if(p!==(s.price>0?s.price:null)||w!==(s.store||'')) s.date=p?dkey(new Date()):'';
+    s.name=n; s.status=status; s.price=p; s.store=p?w:'';
+    saveStash(); return true;
+  };
+  $('stok').onclick=()=>{if(commit()){closeSheet();redraw()}};
+  $('stlst').onclick=()=>{if(commit()){closeSheet();stashToList(id);redraw()}};
+  $('stdel').onclick=()=>{const b=JSON.stringify(stash),s=stash.find(x=>x.id===id);closeSheet();if(!s)return;stash=stash.filter(x=>x.id!==id);saveStash();redraw();
+    toast(s.name.charAt(0).toUpperCase()+s.name.slice(1)+' uit je Stash gehaald.',()=>{stash=JSON.parse(b);saveStash();if(shopDraw&&tab==='shop')shopDraw()})};
+}

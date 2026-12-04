@@ -1,4 +1,4 @@
-const APP_VERSION='3.3';
+const APP_VERSION='4.0';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -38,6 +38,10 @@ const ICONS={
   pot:'<path d="M4 11h16v5.5a3.5 3.5 0 0 1-3.5 3.5h-9A3.5 3.5 0 0 1 4 16.5zM2.5 11h19M8.5 7.5c-.7-.9.7-1.6 0-2.8M12 7.5c-.7-.9.7-1.6 0-2.8M15.5 7.5c-.7-.9.7-1.6 0-2.8"/>',
   timer:'<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.6M9.5 3h5"/>',
   tag:'<path d="M3.5 12.2V5A1.5 1.5 0 0 1 5 3.5h7.2a1.5 1.5 0 0 1 1 .4l7.3 7.3a1.5 1.5 0 0 1 0 2.1l-7.2 7.2a1.5 1.5 0 0 1-2.1 0l-7.3-7.3a1.5 1.5 0 0 1-.4-1z"/><circle cx="8.5" cy="8.5" r="1.4"/>',
+  users:'<circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 19.5c.9-3.2 3.3-5 6.5-5s5.6 1.8 6.5 5"/><path d="M15.5 5.3a3.5 3.5 0 0 1 0 6.4M17.5 14.8c2 .6 3.4 2.2 4 4.7"/>',
+  box:'<path d="M3.5 7.5 12 3.5l8.5 4v9L12 20.5l-8.5-4z"/><path d="M3.5 7.5 12 11.5l8.5-4M12 11.5v9"/>',
+  link:'<path d="M10 14a4 4 0 0 0 5.7 0l3.1-3.1a4 4 0 0 0-5.7-5.7L11.6 6.7"/><path d="M14 10a4 4 0 0 0-5.7 0l-3.1 3.1a4 4 0 0 0 5.7 5.7l1.5-1.5"/>',
+  cloud:'<path d="M7 18.5a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18.5z"/>',
   flame:'<path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.4 2.5-5.6 3.6-8.3.4 1.6 1.3 2.6 2.4 3.1C11.6 6.5 13 4.4 15 3c.2 2.8 1.6 4.4 2.6 6 .9 1.5 1.4 3 1.4 4.6C19 18 16 21 12 21z"/>'
 };
 const ic=(n,c)=>'<svg class="i'+(c?' '+c:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[n]||'')+'</svg>';
@@ -276,7 +280,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();pendin
 // ---------- toast ----------
 let tt;
 // melding onderin; alleen met undo erbij staat er een knop Ongedaan
-function toast(msg,undo){ $('toasttxt').textContent=msg; undoFn=undo||null; $('undo').hidden=!undoFn; $('toast').classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>{$('toast').classList.remove('show');undoFn=null},undoFn?9000:4500); }
+// toast(tekst, actie, knoptekst): de knop verschijnt alleen als er een actie is; standaard is dat Ongedaan
+function toast(msg,undo,label){ $('toasttxt').textContent=msg; undoFn=undo||null; $('undo').hidden=!undoFn; $('undo').textContent=label||'Ongedaan'; $('toast').classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>{$('toast').classList.remove('show');undoFn=null},undoFn?9000:4500); }
 $('undo').onclick=()=>{const f=undoFn;undoFn=null;$('toast').classList.remove('show');if(f)f()};
 
 // ---------- render ----------
@@ -855,7 +860,7 @@ function weekSheet(){
 $('weekbtn').onclick=weekSheet;
 
 // ---------- menu, back-up, maaltijden, diagnose ----------
-const KEYS=['entries','custom','workouts','plans','codes','prof','meals','last','steps','weights','recipes','shop'];
+const KEYS=['entries','custom','workouts','plans','codes','prof','meals','last','steps','weights','recipes','shop','stash','aisle','shophist'];
 async function exportData(){
   const data={app:'calorieenteller',version:APP_VERSION,at:new Date().toISOString()};
   KEYS.forEach(k=>data[k]=load('cal.'+k,null));
