@@ -243,8 +243,9 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   assert(!(await p.isVisible('#motag')),'label weg na toevoegen');
   assert((await p.textContent('.mom[data-mo=diner]')).toLowerCase().includes('appel'),'appel bij avondeten');
   await p.click('.mom[data-mo=diner] .t');assert(await p.isVisible('#logrows .row'),'moment opent');
-  await p.click('#logrows .row');await p.click('#emo [data-m=snack]');await p.click('#eok');await p.waitForTimeout(400);
-  assert(await p.isVisible('text=Nog niets genoteerd'),'terug naar avondeten, nu leeg');await p.click('#sx');
+  await p.click('#logrows .row:has-text("appel")');await p.click('#emo [data-m=snack]');await p.click('#eok');await p.waitForTimeout(400);
+  // terug bij avondeten staat de appel er niet meer (wat de test eerder at, telt tussen 17 en 21.30 uur ook als avondeten)
+  assert(!(await p.textContent('#sheet')).toLowerCase().includes('appel'),'terug naar avondeten, zonder de appel');await p.click('#sx');
   assert((await p.textContent('.mom[data-mo=snack]')).toLowerCase().includes('appel'),'verplaatst naar tussendoor');
   await p.click('#addbtn');assert(await p.isVisible('#ad-scan'),'plusknop toont de opties');
   await p.click('#ad-rec');assert(await p.isVisible('#pg-recipes'),'recept kiezen via de plusknop');
@@ -301,6 +302,26 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   assert.deepStrictEqual(sh.sort(),['eieren:6×','honing:','olijfolie:','rozijnen:80 g','tarwebloem:396 g'],'boodschappen: '+sh);
   const sr=await p.evaluate(()=>parseRecipeText('Ingrediënten\n2 tbsp olive oil\n1 tsp zout\n1 cup suiker\n200 bloem').ings.map(i=>[i.name,i.u||'',i.q||'',i.g]));
   assert.deepStrictEqual(sr,[['olive oil','el','2','27.6'],['zout','tl','1','6'],['suiker','cup','1','204'],['bloem','','','200']],'scannen met tbsp, tsp en cup');
+  // een maaltijd uit meer recepten, zoals mezze: de recepten onder elkaar in één nieuw recept
+  const ids=await p.evaluate(()=>{const a=recipes.find(r=>r.name==='Pannenkoeken'),b=recipes.find(r=>r.name==='Eenhedentest');
+    a.notes='1. Beslag maken\n2. Bakken';b.notes='1. Olie verwarmen\n2. Eieren erbij';saveRecipes();return [a.id,b.id]});
+  await p.click('#tab-recipes');if(await p.isVisible('#rback'))await p.click('#rback');
+  await p.click(`.rtile[data-id="${ids[0]}"] .rck`);assert(await p.isHidden('#rmeal'),'met één recept nog geen maaltijd');
+  await p.click(`.rtile[data-id="${ids[1]}"] .rck`);await p.click('#rmeal');
+  await p.waitForSelector('.rnote:has-text("maaltijd van 2 recepten")');
+  assert.strictEqual(await p.inputValue('#rname'),'Pannenkoeken + Eenhedentest','naam uit de recepten');
+  assert.deepStrictEqual(await p.$$eval('#rings .isec',x=>x.map(e=>e.textContent)),['Pannenkoeken','Eenhedentest'],'kopjes per gerecht');
+  assert.strictEqual(await p.locator('#rings .ing').nth(2).locator('[data-f=amt]').inputValue(),'4','olie omgerekend naar 4 porties');
+  await p.fill('#rname','Mezze');await p.click('#rsave');await p.waitForSelector('#ingrows');
+  assert.deepStrictEqual(await p.$$eval('#ingrows .isec',x=>x.map(e=>e.textContent)),['Pannenkoeken','Eenhedentest']);
+  const kc=await p.evaluate(ids=>{const [a,b]=ids.map(id=>recTotals(recipes.find(r=>r.id===id)).per.k);return Math.round(a+b)},ids);
+  assert((await p.textContent('.nutri .kc b')).trim()===String(kc),'een portie is een portie van elk gerecht: '+kc);
+  assert.deepStrictEqual(await p.$$eval('#pg-detail .psec',x=>x.map(e=>e.textContent)),['Pannenkoeken','Eenhedentest'],'bereiding per gerecht');
+  assert.strictEqual(await p.locator('#pg-detail ol.steps li').count(),4,'alle stappen');
+  await p.click('#rcook');await p.waitForSelector('.cnum');
+  assert.strictEqual(await p.textContent('.cnum'),'Pannenkoeken · Stap 1 van 4');
+  await p.click('#cnext');await p.click('#cnext');assert.strictEqual(await p.textContent('.cnum'),'Eenhedentest · Stap 3 van 4','kookmodus weet bij welk gerecht een stap hoort');
+  await p.click('#cx');
   await p.click('#tab-me');assert(await p.isVisible('text=Deel recepten en boodschappen met je huishouden'),'rij Samen delen');
   await p.click('#msamen');await p.waitForSelector('#smretry');assert(await p.isVisible('text=Geen verbinding'),'zonder Firebase een nette melding');
   await p.click('#rback');assert(await p.isVisible('text=Back-up maken'),'terug naar Ik');

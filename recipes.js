@@ -115,7 +115,7 @@ function renderRecipes(){
   pg.innerHTML=`<header class="lt"><div><h1>Recepten</h1></div><div class="acts"><button class="ib" id="rscan" aria-label="Recept inscannen">${ic('scan')}</button><button class="ib pri" id="rnew" aria-label="Nieuw recept">${ic('plus')}</button></div></header>
   <div class="segc" id="rseg" role="tablist"><button data-s="rec" class="${rseg==='rec'?'on':''}">Recepten <span>${recipes.length||''}</span></button><button data-s="meal" class="${rseg==='meal'?'on':''}">Maaltijden <span>${nm||''}</span></button></div>
   <div id="rbody"></div>
-  <div class="selbar" id="rbar" hidden><div><button class="btn" id="rall"></button><button class="btn sec2" id="rshop"></button></div></div>`;
+  <div class="selbar" id="rbar" hidden><div><button class="btn" id="rall"></button><div class="selrow"><button class="btn sec2" id="rshop"></button><button class="btn sec2" id="rmeal" hidden></button></div></div></div>`;
   $('rseg').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.s===rseg)return;rseg=b.dataset.s;rsel={};renderRecipes()};
   $('rnew').onclick=()=>recipeEdit({id:rid(),name:'',por:'4',notes:'',ings:[blankIng()],tags:[],isNew:true});
   $('rscan').onclick=scanRecipeSheet;
@@ -147,11 +147,13 @@ function renderRecipes(){
       :`<div class="card rlistc">${rs.map(r=>{const n=rsel[r.id];
         return `<div class="rrow${n?' on':''}" data-id="${r.id}"><button class="rck" aria-label="${n?'Niet kiezen':'Kies voor vandaag'}">${ic('check')}</button>${recThumb(r)}<div class="rtx"><b>${r.fav?`<span class="rfavs">${ic('heart')}</span>`:''}${esc(r.name)}</b><span>${sub(r)}</span>
         ${n?step(r.id,n):''}</div>${ic('chevR','ch')}</div>`}).join('')}</div>`;
-    $('rhelp').textContent=rs.length?'Tik op het rondje om recepten voor vandaag te kiezen. Tik op een recept om het te openen.':'';
+    $('rhelp').textContent=rs.length?'Tik op het rondje om recepten voor vandaag te kiezen, of kies er een paar om er één maaltijd van te maken. Tik op een recept om het te openen.':'';
     const sel=recipes.filter(r=>rsel[r.id]), kc=sel.reduce((a,r)=>a+recTotals(r).per.k*rsel[r.id],0);
     $('rbar').hidden=!sel.length; document.body.classList.toggle('selecting',!!sel.length);
     $('rall').innerHTML=sel.length?`${ic('plus')}Voeg ${sel.length} ${sel.length===1?'recept':'recepten'} toe · ${Math.round(kc)} kcal`:'';
-    $('rshop').innerHTML=sel.length?`${ic('cart')}Ingrediënten op de boodschappenlijst`:'';
+    const two=sel.length>=2; $('rmeal').hidden=!two;
+    $('rshop').innerHTML=sel.length?`${ic('cart')}${two?'Op de lijst':'Ingrediënten op de boodschappenlijst'}`:'';
+    $('rmeal').innerHTML=two?`${ic('book')}Maak maaltijd`:'';
   };
   $('rq').oninput=()=>{rq=$('rq').value;draw()};
   $('rvtog').onclick=()=>{rview=rview==='grid'?'list':'grid';save('cal.rview',rview);renderRecipes()};
@@ -166,8 +168,31 @@ function renderRecipes(){
   };
   $('rshop').onclick=()=>{const b=JSON.stringify(shop),sel=recipes.filter(r=>rsel[r.id]);let c=0;sel.forEach(r=>c+=shopFromRecipe(r,r.por));rsel={};saveShop();showTab('shop',{top:true});toast(c+' ingrediënten op de boodschappenlijst gezet.',shopUndo(b))};
   $('rall').onclick=()=>{const items=recipes.filter(r=>rsel[r.id]).map(r=>recipeItem(r,rsel[r.id]));rsel={};showTab('today',{top:true});addItems(items)};
+  // in de volgorde waarin je ze aantikte
+  $('rmeal').onclick=()=>{const sel=Object.keys(rsel).map(id=>[recipes.find(r=>r.id===id),rsel[id]]).filter(x=>x[0]);if(sel.length<2)return;rsel={};document.body.classList.remove('selecting');recipeEdit(mealDraft(sel))};
   draw();
 }
+// ----- een maaltijd uit meer recepten: de recepten onder elkaar in één nieuw recept -----
+// Eén portie van de maaltijd is één portie van elk onderdeel (of meer, als je bij het kiezen meer porties koos).
+// Het is een kopie: wijzig je later een los recept, dan blijft de maaltijd zoals hij is.
+function mealDraft(sel){
+  const P=Math.max(1,Math.round(rn(sel[0][0].por)||1));
+  const d={id:rid(),name:sel.map(([r])=>r.name).join(' + '),por:String(P),notes:'',ings:[],tags:[],isNew:true,fromMeal:sel.length};
+  const notes=[], tp=[];
+  sel.forEach(([r,n])=>{
+    const f=P*(n||1)/Math.max(.5,rn(r.por)||1), sc=v=>String(Math.round(rn(v)*f*100)/100);
+    (r.ings||[]).forEach(i=>{ const c={...i,sec:r.name}; if(rn(c.g)) c.g=sc(c.g); if(rn(c.q)) c.q=sc(c.q); syncG(c); d.ings.push(c) });
+    const t=String(r.notes||'').trim(); if(t) notes.push(r.name+':\n'+t);
+    if(!d.img&&r.img) d.img=r.img;
+    (r.tpics||[]).forEach(x=>tp.push(x)); (r.tags||[]).forEach(x=>{if(!d.tags.includes(x))d.tags.push(x)});
+    if(!d.video&&r.video) d.video=r.video;
+  });
+  d.notes=notes.join('\n\n'); if(tp.length) d.tpics=tp;
+  if(!d.ings.length) d.ings.push(blankIng());
+  return d;
+}
+// kopjes boven de ingrediënten van elk onderdeel (alleen bij een maaltijd uit meer recepten)
+const secHead=(ings,n,cls)=>{const i=ings[n],has=ings.some(x=>x.sec);if(!has)return '';const sec=i.sec||'Overig',prev=n?(ings[n-1].sec||'Overig'):null;return sec!==prev?`<div class="${cls}">${esc(sec)}</div>`:''};
 function drawMeals(){
   document.body.classList.remove('selecting');
   const ks=Object.keys(meals).sort((a,b)=>meals[a].label.localeCompare(meals[b].label,'nl'));
@@ -186,7 +211,16 @@ function mealsSheet(){ rseg='meal'; showTab('recipes') }
 
 // ----- een recept bekijken: grote foto, voedingswaarde, eten, boodschappen, bereiding -----
 // de bereiding als losse stappen, voor de stappenlijst en de kookmodus
-function prepSteps(t){
+// Een korte regel die eindigt op een dubbele punt ("Rijst:") begint een nieuw onderdeel, met eigen stappen.
+const PSEC=/^([^\d].{0,40}):$/;
+function prepSecs(t){
+  const out=[]; let cur={t:'',lines:[]};
+  String(t||'').split(/\r?\n/).forEach(l=>{const m=l.trim().match(PSEC); if(m){ if(cur.t||cur.lines.some(x=>x.trim())) out.push(cur); cur={t:m[1].trim(),lines:[]} } else cur.lines.push(l)});
+  out.push(cur);
+  return out.map(x=>({t:x.t,steps:prepSteps1(x.lines.join('\n'))})).filter(x=>x.steps.length);
+}
+const prepSteps=t=>prepSecs(t).flatMap(x=>x.steps);
+function prepSteps1(t){
   const L=String(t||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean), num=/^(?:stap\s*)?\d{1,2}\s*[.):-]\s*/i;
   if(!L.length) return [];
   if(L.filter(l=>num.test(l)).length>=Math.ceil(L.length*.6)){const st=[];L.forEach(l=>{if(num.test(l)||!st.length)st.push(l.replace(num,''));else st[st.length-1]+=' '+l});return st}
@@ -203,7 +237,7 @@ function lastEdit(r){
 function recipeView(id,eat,keep){
   const r=recipes.find(x=>x.id===id); if(!r) return showTab('recipes');
   eat=eat||1;
-  const t=recTotals(r), fmt=n=>String(n).replace('.',','), vu=safeUrl(r.video), photo=imgOf(r.img), tp=(r.tpics||[]).map(imgOf).filter(Boolean), steps=prepSteps(r.notes);
+  const t=recTotals(r), fmt=n=>String(n).replace('.',','), vu=safeUrl(r.video), photo=imgOf(r.img), tp=(r.tpics||[]).map(imgOf).filter(Boolean), secs=prepSecs(r.notes), steps=secs.flatMap(x=>x.steps);
   const g0=n=>Math.round(n)+' g', por=Math.max(.5,rn(r.por)||1);
   openPage(`${pageHead({back:'Recepten',title:esc(r.name),right:`<button class="dact fav${r.fav?' on':''}" id="rfav" aria-label="${r.fav?'Geen favoriet meer':'Maak favoriet'}" aria-pressed="${!!r.fav}">${ic('heart')}</button><button class="dact" id="redit2" aria-label="Bewerken">${ic('edit')}</button>`,onphoto:!!photo})}
   ${photo?`<div class="rhero"><img data-view src="${photo}" alt="${esc(r.name)}"></div>`:''}
@@ -220,7 +254,7 @@ function recipeView(id,eat,keep){
   <div class="card ingl"><div class="porrow"><span>Hoeveelheden voor</span><div class="rstep"><button id="smin" aria-label="Minder porties">−</button><b id="sn"></b><button id="splus" aria-label="Meer porties">+</button></div></div>
   <div id="ingrows"></div>
   <button class="btn sec2" id="rshop1">${ic('cart')}Op de boodschappenlijst</button></div>
-  ${(r.notes||tp.length)?`<h2>Bereiding</h2><div class="card pad">${r.notes?(steps.length>=2?`<ol class="steps">${steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:`<p class="prep">${esc(String(r.notes).trim())}</p>`):''}
+  ${(r.notes||tp.length)?`<h2>Bereiding</h2><div class="card pad">${r.notes?(secs.some(x=>x.t)?secs.map(x=>`${x.t?`<div class="psec">${esc(x.t)}</div>`:''}<ol class="steps">${x.steps.map(y=>`<li>${esc(y)}</li>`).join('')}</ol>`).join(''):steps.length>=2?`<ol class="steps">${steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:`<p class="prep">${esc(String(r.notes).trim())}</p>`):''}
   ${tp.length?`<div class="tthumbs" style="${r.notes?'margin-top:14px':''}">${tp.map((s,i)=>`<div class="tth"><img src="${s}" data-view alt="Foto ${i+1}"></div>`).join('')}</div><p class="sub" style="margin:2px 0 0;font-size:12px">Tik op een foto om hem schermvullend te bekijken.</p>`:''}</div>`:''}
   ${vu?`<a class="btn vlink" href="${esc(vu)}" target="_blank" rel="noopener">${ic('play')}Bekijk video</a>`:''}
   <h2>Recept</h2>
@@ -233,7 +267,7 @@ function recipeView(id,eat,keep){
   // porties omrekenen: de hoeveelheden en de boodschappen volgen het aantal porties
   let sn=por;
   const supd=()=>{const f=sn/por;$('sn').textContent=fmtP(sn);
-    $('ingrows').innerHTML=(r.ings||[]).map(i=>{const a=ingAmt(i,f);return `<div class="ingr"><b>${esc(i.name)||'(zonder naam)'}</b>${a?`<span class="amt">${a}</span>`:''}<small>${Math.round(ingNut(i).k*f)} kcal</small></div>`}).join('');
+    $('ingrows').innerHTML=(r.ings||[]).map((i,n,all)=>{const a=ingAmt(i,f);return `${secHead(all,n,'isec')}<div class="ingr"><b>${esc(i.name)||'(zonder naam)'}</b>${a?`<span class="amt">${a}</span>`:''}<small>${Math.round(ingNut(i).k*f)} kcal</small></div>`}).join('');
     $('ingrows').classList.toggle('scaled',sn!==por)};
   supd();
   $('splus').onclick=()=>{sn=Math.round((sn+1)*10)/10;supd()}; $('smin').onclick=()=>{if(sn>1){sn=Math.round((sn-1)*10)/10;supd()}};
@@ -277,7 +311,7 @@ function recipeLog(txt,tm){
 // ----- maken en bewerken -----
 function blankIng(){return {name:'',g:'',k:'',p:'',c:'',f:''}}
 function recipeEdit(d){
-  const ingHTML=(i,n)=>`<div class="ing"><div class="r1"><div style="flex:1;min-width:0"><label>Ingrediënt</label><input class="rin" type="text" data-n="${n}" data-f="name" value="${E(i.name)}" placeholder="bijv. bloem"></div>
+  const ingHTML=(i,n)=>`${secHead(d.ings,n,'isec')}<div class="ing"><div class="r1"><div style="flex:1;min-width:0"><label>Ingrediënt</label><input class="rin" type="text" data-n="${n}" data-f="name" value="${E(i.name)}" placeholder="bijv. bloem"></div>
     <div style="width:64px"><label>Hoeveel</label><input class="rin" inputmode="decimal" data-n="${n}" data-f="amt" value="${E(isQU(i.u)?i.q:i.g)}"></div>
     <div style="width:104px"><label>Eenheid</label><select class="rin rsel" data-n="${n}" data-f="u">${UNITS.map(([v,l])=>`<option value="${v}"${(i.u||unitOf(i.name,i.u))===v?' selected':''}>${l}</option>`).join('')}</select></div></div>
     ${i.u==='st'?`<div class="r1"><div style="flex:1"><label>Gram per stuk</label><input class="rin" inputmode="decimal" data-n="${n}" data-f="pg" value="${E(i.pg)}" placeholder="bijv. 55 voor een ei"></div></div>`:''}
@@ -287,12 +321,13 @@ function recipeEdit(d){
     <div><label>vet</label><input class="rin" inputmode="decimal" data-n="${n}" data-f="f" value="${E(i.f)}"></div></div>
     <div class="pbtn" style="margin-top:8px"><button data-scan="${n}">${ic('scan')}Scan product</button><button data-rm="${n}">${ic('trash')}Verwijder</button></div>
     <p class="sub" id="ik${n}" style="margin:6px 0 0;font-size:12px"></p></div>`;
-  const start=d.fromScan?'':JSON.stringify(d), dirty=()=>JSON.stringify(d)!==start;
+  const start=(d.fromScan||d.fromMeal)?'':JSON.stringify(d), dirty=()=>JSON.stringify(d)!==start;
   let first=true;
   const draw=()=>{
     const ttl=d.isNew?'Nieuw recept':'Recept bewerken';
     openPage(`${pageHead({back:'Annuleer',txt:true,title:ttl,right:`<button class="dsave" id="rsave2">Bewaar</button>`})}
     <h1 class="ptitle">${ttl}</h1>
+    ${d.fromMeal?`<div class="rnote">Een maaltijd van ${d.fromMeal} recepten, onder elkaar. De hoeveelheden zijn voor ${E(d.por)} ${rn(d.por)===1?'portie':'porties'}: één portie van elk onderdeel. Geef de maaltijd een naam en bewaar hem. Wijzig je later een los recept, dan blijft deze maaltijd zoals hij is.</div>`:''}
     ${d.fromScan?`<div class="rnote">Dit is een concept uit je foto. Controleer de namen, hoeveelheden en voedingswaarden.${d.raw?`<details><summary>Gelezen tekst bekijken</summary><pre>${E(d.raw)}</pre></details>`:''}</div>`:''}
     <div class="card pad form"><label>Naam</label><input class="rin" type="text" id="rname" value="${E(d.name)}" placeholder="bijv. lasagne van oma">
     <label>Aantal porties</label><input class="rin" inputmode="decimal" id="rpor" value="${E(d.por)}"></div>
@@ -402,7 +437,7 @@ function recipeEdit(d){
     if(saving) return;
     if(!d.name.trim()){toast('Geef het recept een naam.');return}
     // een foto van een ander die nog niet binnen is (alleen een verwijzing) blijft gewoon staan
-    let out=JSON.parse(JSON.stringify(d)); delete out.isNew; delete out.fromScan; delete out.raw; out.tpics=(out.tpics||[]).filter(x=>imgOf(x)||isRef(x));
+    let out=JSON.parse(JSON.stringify(d)); delete out.isNew; delete out.fromScan; delete out.raw; delete out.fromMeal; out.tpics=(out.tpics||[]).filter(x=>imgOf(x)||isRef(x));
     if(!out.img||!(imgOf(out.img)||isRef(out.img))) delete out.img;
     out.tags=(out.tags||[]).filter(Boolean); if(!out.tags.length) delete out.tags;
     out.name=out.name.trim(); out.ings=out.ings.filter(i=>i.name.trim()||rn(i.g)||rn(i.q));
@@ -541,7 +576,7 @@ function openViewer(src){
 
 // ----- kookmodus: één stap tegelijk in grote letters, ingrediënten om af te vinken, kookwekkers, scherm blijft aan -----
 function cookMode(r,sn){
-  const steps=prepSteps(r.notes); if(!steps.length) return;
+  const secs=prepSecs(r.notes), steps=secs.flatMap(x=>x.steps), stt=secs.flatMap(x=>x.steps.map(()=>x.t)); if(!steps.length) return;
   const por=Math.max(.5,rn(r.por)||1), f=(sn||por)/por, got=new Set(), timers=[];
   let i=0, view='steps', wl=null;
   const v=document.createElement('div'); v.className='cook'; v.setAttribute('role','dialog'); v.setAttribute('aria-label','Kookmodus '+r.name);
@@ -561,11 +596,11 @@ function cookMode(r,sn){
     $c('cprog').style.width=((i+1)/steps.length*100)+'%';
     if(view==='steps'){
       const tm=found(steps[i]);
-      $c('cbody').innerHTML=`<p class="cnum">Stap ${i+1} van ${steps.length}</p><p class="ctext">${esc(steps[i])}</p>
+      $c('cbody').innerHTML=`<p class="cnum">${stt[i]?esc(stt[i])+' · ':''}Stap ${i+1} van ${steps.length}</p><p class="ctext">${esc(steps[i])}</p>
       ${tm.length?`<div class="ctm">${tm.map((x,k)=>`<button data-s="${x.s}" data-l="${esc(x.l)}">${ic('timer')}Kookwekker ${esc(x.l)}</button>`).join('')}</div>`:''}`;
       $c('cprev').disabled=i===0; $c('cnext').innerHTML=i===steps.length-1?ic('check')+'Klaar':'Volgende'+ic('chevR');
     }else{
-      $c('cbody').innerHTML=`<div class="cings">${(r.ings||[]).map((g,k)=>{const a=rn(g.g)*f;return `<button class="cing${got.has(k)?' on':''}" data-k="${k}"><span class="rck">${ic('check')}</span><b>${esc(g.name)||'(zonder naam)'}</b>${ingAmt(g,f)?`<span class="amt">${ingAmt(g,f)}</span>`:''}</button>`}).join('')}</div><p class="note">Tik een ingrediënt aan als je het klaar hebt staan.</p>`;
+      $c('cbody').innerHTML=`<div class="cings">${(r.ings||[]).map((g,k,all)=>{return `${secHead(all,k,'isec csec')}<button class="cing${got.has(k)?' on':''}" data-k="${k}"><span class="rck">${ic('check')}</span><b>${esc(g.name)||'(zonder naam)'}</b>${ingAmt(g,f)?`<span class="amt">${ingAmt(g,f)}</span>`:''}</button>`}).join('')}</div><p class="note">Tik een ingrediënt aan als je het klaar hebt staan.</p>`;
     }
     v.querySelector('.cnav').hidden=view!=='steps';
   };
