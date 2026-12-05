@@ -578,6 +578,12 @@ h2.aisle .an{margin-left:auto;font-size:13px;font-weight:600;color:var(--mu);bac
 .smhint{margin:10px 16px 16px}
 .smfoot .linkbtn{padding:4px;font-size:13px}
 /* v4.1: gedeelde recepten */
+.favrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-6px 2px 14px}
+.favrow>span{color:var(--mu);font-size:13px;margin-right:2px}
+.favrow button{display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:13px;font-weight:500;color:var(--mu);background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:4px 10px;cursor:pointer}
+.favrow button .i{width:14px;height:14px}
+.favrow button.on{color:var(--s);border-color:var(--s)}
+.favrow button.on .i{fill:var(--s);stroke:var(--s)}
 .lastby{display:flex;align-items:center;gap:6px;color:var(--mu);font-size:13px;margin:-6px 2px 14px}
 .lastby svg{width:15px;height:15px;flex:none}
 /* v4.2: eenheid kiezen bij een ingrediënt */

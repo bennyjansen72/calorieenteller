@@ -7,7 +7,7 @@ const r1=n=>String(Math.round(n*10)/10).replace('.',',');
 const E=v=>esc(String(v==null?'':v));
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const saveRecipes=()=>{try{save('cal.recipes',recipes);if(typeof renderCounts==='function')renderCounts();if(window.samen)samen.push('recipes');return true}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol. Maak een back-up en verwijder een foto.');return false}};
-// recepten van anderen in het huishouden (via samen.js). Je favorieten blijven van jou, en foto's die alleen op deze
+// recepten van anderen in het huishouden (via samen.js). Foto's die alleen op deze
 // telefoon in het recept zelf staan (als de fotodatabase niet werkt) blijven staan.
 function recApply(items){
   const mine=new Map(recipes.map(r=>[r.id,r]));
@@ -23,6 +23,30 @@ function recApply(items){
   if(typeof renderCounts==='function') renderCounts();
   recRefresh(ch);
   return true;
+}
+// ----- favorieten -----
+// In een huishouden heeft iedereen eigen favorieten, en die zijn gedeeld: r.fv = {uid: naam}, zodat er "Favorieten Ben",
+// "Favorieten Manon" enzovoort ontstaan en iedereen een recept ook bij een ander kan onderbrengen. Ze staan online, dus ze
+// blijven bewaard als je de app verwijdert. Zonder huishouden is het zoals vroeger: r.fav, alleen op deze telefoon.
+const inHouse=()=>!!(window.samen&&samen.on&&samen.uid);
+const isFav=r=>inHouse()?!!(r.fv&&r.fv[samen.uid]):!!r.fav;
+// de leden, plus wie nog favorieten heeft maar geen lid meer is
+function favPeople(){
+  if(!inHouse()) return [];
+  const out=samen.members.map(m=>({uid:m.uid,name:m.name})), seen=new Set(out.map(m=>m.uid));
+  recipes.forEach(r=>Object.entries(r.fv||{}).forEach(([u,n])=>{ if(!seen.has(u)){seen.add(u);out.push({uid:u,name:n})} }));
+  return out;
+}
+function setFav(r,uid,name,on){
+  if(!inHouse()){ if(on) r.fav=true; else delete r.fav; return }
+  const fv={...(r.fv||{})}; if(on) fv[uid]=name||fv[uid]||''; else delete fv[uid];
+  if(Object.keys(fv).length) r.fv=fv; else delete r.fv;
+}
+// eenmalig na meedoen: je oude favorieten van deze telefoon worden je gedeelde favorieten
+function favMigrate(uid,name){
+  let n=0; recipes.forEach(r=>{ if(!r.fav) return; if(!(r.fv&&r.fv[uid])) r.fv={...(r.fv||{}),[uid]:name}; delete r.fav; n++ });
+  if(n) try{save('cal.recipes',recipes)}catch(e){}
+  return n>0;
 }
 // opnieuw tekenen na wijzigingen van anderen of nieuwe foto's: de lijst, of het recept dat open staat (als dat veranderde)
 function recRefresh(ids){
@@ -127,25 +151,28 @@ function renderRecipes(){
     $('rnew2').onclick=$('rnew').onclick; $('rscan2').onclick=scanRecipeSheet; document.body.classList.remove('selecting'); return;
   }
   const tags=allTags(); if(rf.startsWith('tag:')&&!tags.includes(rf.slice(4))) rf='all';
-  if(rf==='fav'&&!recipes.some(r=>r.fav)) rf='all';
+  const people=favPeople().filter(p=>recipes.some(r=>r.fv&&r.fv[p.uid]));
+  if(rf==='fav'&&(inHouse()||!recipes.some(r=>r.fav))) rf='all';
+  if(rf.startsWith('fv:')&&!people.some(p=>p.uid===rf.slice(3))) rf='all';
   const chip=(f,l)=>`<button data-f="${esc(f)}" class="${rf===f?'on':''}">${l}</button>`;
+  const favChips=inHouse()?people.map(p=>chip('fv:'+p.uid,ic('heart')+'Favorieten '+esc(p.name||'?'))).join(''):recipes.some(r=>r.fav)?chip('fav',ic('heart')+'Favorieten'):'';
   body.innerHTML=`<div class="srow2"><label class="search">${ic('search')}<input id="rq" type="search" placeholder="Zoek op naam, ingrediënt of label" value="${E(rq)}" autocomplete="off" enterkeyhint="search"></label>
     <button class="ib vtog" id="rvtog" aria-label="${rview==='grid'?'Toon als lijst':'Toon als fotogrid'}">${ic(rview==='grid'?'list':'grid')}</button></div>
-    ${(tags.length||recipes.some(r=>r.fav))?`<div class="fchips" id="rfil">${chip('all','Alles')}${recipes.some(r=>r.fav)?chip('fav',ic('heart')+'Favorieten'):''}${tags.map(t=>chip('tag:'+t,esc(t))).join('')}</div>`:''}
+    ${(tags.length||favChips)?`<div class="fchips" id="rfil">${chip('all','Alles')}${favChips}${tags.map(t=>chip('tag:'+t,esc(t))).join('')}</div>`:''}
     <div id="rlist"></div><p class="note" id="rhelp"></p>`;
   const step=(id,n)=>`<div class="rstep"><button data-d="-.5" data-id="${id}" aria-label="Minder">−</button><b>${fmtP(n)}</b><button data-d=".5" data-id="${id}" aria-label="Meer">+</button></div>`;
   const draw=()=>{
-    const q=norm(rq), rs=[...recipes].sort((a,b)=>(b.fav?1:0)-(a.fav?1:0)||a.name.localeCompare(b.name,'nl'))
-      .filter(r=>rf==='all'||(rf==='fav'?r.fav:(r.tags||[]).includes(rf.slice(4))))
+    const q=norm(rq), rs=[...recipes].sort((a,b)=>(isFav(b)?1:0)-(isFav(a)?1:0)||a.name.localeCompare(b.name,'nl'))
+      .filter(r=>rf==='all'||(rf==='fav'?r.fav:rf.startsWith('fv:')?!!(r.fv&&r.fv[rf.slice(3)]):(r.tags||[]).includes(rf.slice(4))))
       .filter(r=>!q||norm(r.name).includes(q)||(r.ings||[]).some(i=>norm(i.name||'').includes(q))||(r.tags||[]).some(t=>norm(t).includes(q)));
     const sub=r=>{const t=recTotals(r);return `${Math.round(t.per.k)} kcal per portie · ${fmtP(t.n)}`};
     $('rlist').innerHTML=!rs.length?`<p class="empty">Geen recept gevonden${rq?` voor “${esc(rq)}”`:''}.</p>`
       :rview==='grid'?`<div class="rgrid">${rs.map(r=>{const n=rsel[r.id],im=imgOf(r.img);
         return `<div class="rtile${n?' on':''}" data-id="${r.id}"><div class="rimg${im?'':' ph'}" style="--c:${phColor(r.name)}">${im?`<img src="${im}" alt="" loading="lazy">`:`<span>${initial(r)}</span>`}
-          <button class="rck" aria-label="${n?'Niet kiezen':'Kies voor vandaag'}">${ic('check')}</button>${r.fav?`<span class="rfav">${ic('heart')}</span>`:''}</div>
+          <button class="rck" aria-label="${n?'Niet kiezen':'Kies voor vandaag'}">${ic('check')}</button>${isFav(r)?`<span class="rfav">${ic('heart')}</span>`:''}</div>
           <div class="rtt"><b>${esc(r.name)}</b><span>${Math.round(recTotals(r).per.k)} kcal per portie</span>${n?step(r.id,n):''}</div></div>`}).join('')}</div>`
       :`<div class="card rlistc">${rs.map(r=>{const n=rsel[r.id];
-        return `<div class="rrow${n?' on':''}" data-id="${r.id}"><button class="rck" aria-label="${n?'Niet kiezen':'Kies voor vandaag'}">${ic('check')}</button>${recThumb(r)}<div class="rtx"><b>${r.fav?`<span class="rfavs">${ic('heart')}</span>`:''}${esc(r.name)}</b><span>${sub(r)}</span>
+        return `<div class="rrow${n?' on':''}" data-id="${r.id}"><button class="rck" aria-label="${n?'Niet kiezen':'Kies voor vandaag'}">${ic('check')}</button>${recThumb(r)}<div class="rtx"><b>${isFav(r)?`<span class="rfavs">${ic('heart')}</span>`:''}${esc(r.name)}</b><span>${sub(r)}</span>
         ${n?step(r.id,n):''}</div>${ic('chevR','ch')}</div>`}).join('')}</div>`;
     $('rhelp').textContent=rs.length?'Tik op het rondje om recepten voor vandaag te kiezen, of kies er een paar om er één maaltijd van te maken. Tik op een recept om het te openen.':'';
     const sel=recipes.filter(r=>rsel[r.id]), kc=sel.reduce((a,r)=>a+recTotals(r).per.k*rsel[r.id],0);
@@ -239,11 +266,12 @@ function recipeView(id,eat,keep){
   eat=eat||1;
   const t=recTotals(r), fmt=n=>String(n).replace('.',','), vu=safeUrl(r.video), photo=imgOf(r.img), tp=(r.tpics||[]).map(imgOf).filter(Boolean), secs=prepSecs(r.notes), steps=secs.flatMap(x=>x.steps);
   const g0=n=>Math.round(n)+' g', por=Math.max(.5,rn(r.por)||1);
-  openPage(`${pageHead({back:'Recepten',title:esc(r.name),right:`<button class="dact fav${r.fav?' on':''}" id="rfav" aria-label="${r.fav?'Geen favoriet meer':'Maak favoriet'}" aria-pressed="${!!r.fav}">${ic('heart')}</button><button class="dact" id="redit2" aria-label="Bewerken">${ic('edit')}</button>`,onphoto:!!photo})}
+  openPage(`${pageHead({back:'Recepten',title:esc(r.name),right:`<button class="dact fav${isFav(r)?' on':''}" id="rfav" aria-label="${isFav(r)?'Geen favoriet meer':'Maak favoriet'}" aria-pressed="${isFav(r)}">${ic('heart')}</button><button class="dact" id="redit2" aria-label="Bewerken">${ic('edit')}</button>`,onphoto:!!photo})}
   ${photo?`<div class="rhero"><img data-view src="${photo}" alt="${esc(r.name)}"></div>`:''}
   <div class="rbody">
   <h1 class="ptitle">${esc(r.name)}</h1><p class="pmeta">${fmtP(t.n)}${(r.ings||[]).length?' · '+r.ings.length+' ingrediënten':''}${steps.length?' · '+steps.length+' stappen':''}</p>
   ${(r.tags||[]).length?`<div class="tagrow">${r.tags.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}
+  ${inHouse()?'<div class="favrow" id="rfavs"></div>':''}
   ${lastEdit(r)?`<p class="lastby">${ic('users')}${lastEdit(r)}</p>`:''}
   <div class="card nutri"><div class="kc"><b>${Math.round(t.per.k)}</b><span>kcal per portie</span></div><div><b>${g0(t.per.p)}</b><span>eiwit</span></div><div><b>${g0(t.per.c)}</b><span>koolh.</span></div><div><b>${g0(t.per.f)}</b><span>vet</span></div></div>
   <p class="wholer">Hele recept: ${Math.round(t.total.k).toLocaleString('nl-NL')} kcal · ${macroLine(t.total)}</p>
@@ -275,14 +303,22 @@ function recipeView(id,eat,keep){
   if($('rcook')) $('rcook').onclick=()=>cookMode(r,sn);
   // altijd het recept zoals het nu is: het kan intussen door een ander gewijzigd zijn
   const now=()=>recipes.find(x=>x.id===r.id)||r;
-  $('rfav').onclick=()=>{const r=now();r.fav=!r.fav;if(!r.fav)delete r.fav;saveRecipes();const b=$('rfav');b.classList.toggle('on',!!r.fav);b.setAttribute('aria-pressed',!!r.fav);b.setAttribute('aria-label',r.fav?'Geen favoriet meer':'Maak favoriet');toast(r.fav?'Bewaard bij je favorieten.':'Niet meer bij je favorieten.')};
+  // favorieten: het hartje bovenaan is van jou; in een huishouden kun je het recept ook bij een ander onderbrengen
+  const paintFav=()=>{ const r=now(), on=isFav(r), b=$('rfav'); b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); b.setAttribute('aria-label',on?'Geen favoriet meer':'Maak favoriet');
+    if($('rfavs')) $('rfavs').innerHTML=`<span>Favoriet van</span>${favPeople().map(p=>{const f=!!(r.fv&&r.fv[p.uid]);
+      return `<button data-u="${esc(p.uid)}" class="${f?'on':''}" aria-pressed="${f}">${ic('heart')}${esc(p.name||'?')}</button>`}).join('')}` };
+  paintFav();
+  $('rfav').onclick=()=>{const r=now(), on=!isFav(r); setFav(r,window.samen&&samen.uid,window.samen&&samen.me,on); saveRecipes(); paintFav(); toast(on?'Bewaard bij je favorieten.':'Niet meer bij je favorieten.')};
+  if($('rfavs')) $('rfavs').onclick=e=>{const x=e.target.closest('[data-u]'); if(!x) return; const r=now(), p=favPeople().find(p=>p.uid===x.dataset.u); if(!p) return;
+    const on=!(r.fv&&r.fv[p.uid]); setFav(r,p.uid,p.name,on); saveRecipes(); paintFav();
+    toast(on?'Bij Favorieten '+(p.name||'?')+' gezet.':'Niet meer bij Favorieten '+(p.name||'?')+'.')};
   $('rback').onclick=()=>showTab('recipes',{anim:'pop'});
   document.querySelectorAll('#pg-detail [data-view]').forEach(el=>el.onclick=()=>openViewer(el.getAttribute('src')));
   $('rplus').onclick=()=>{eat=Math.round((eat+.5)*10)/10;upd()};
   $('rmin').onclick=()=>{if(eat>.5){eat=Math.round((eat-.5)*10)/10;upd()}};
   $('radd').onclick=()=>{showTab('today',{top:true});logRecipe(r,eat)};
   $('redit').onclick=$('redit2').onclick=()=>recipeEdit(JSON.parse(JSON.stringify(now())));
-  $('rdup').onclick=()=>{const c=JSON.parse(JSON.stringify(now()));c.id=rid();c.name+=' (kopie)';delete c.fav;recipes.push(c);saveRecipes();recipeView(c.id);toast('Kopie gemaakt. Je kijkt nu naar de kopie.')};
+  $('rdup').onclick=()=>{const c=JSON.parse(JSON.stringify(now()));c.id=rid();c.name+=' (kopie)';delete c.fav;delete c.fv;recipes.push(c);saveRecipes();recipeView(c.id);toast('Kopie gemaakt. Je kijkt nu naar de kopie.')};
   $('rdel').onclick=()=>{if(!confirm('"'+r.name+'" verwijderen?'))return;recipes=recipes.filter(x=>x.id!==r.id);saveRecipes();showTab('recipes',{anim:'pop'})};
   upd();
 }

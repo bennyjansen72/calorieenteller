@@ -83,7 +83,7 @@ function renderHome(){
   const h=new Date().getHours(), hi=h<6?'Goedenacht':h<12?'Goedemorgen':h<18?'Goedemiddag':'Goedenavond';
   const sm=load('cal.samen',null), nl=n=>Math.round(n).toLocaleString('nl-NL');
   const open=shop.filter(i=>!i.done).length, low=stash.filter(s=>s.status!=='ok').length;
-  const nf=recipes.filter(r=>r.fav).length;
+  const nf=recipes.filter(isFav).length;
   const tk=dkey(new Date()), eaten=entries.filter(e=>e.d===tk).reduce((a,e)=>a+e.kcal,0), d0=day; day=new Date(); const G=dayGoal(); day=d0;
   const pct=G&&G.g?Math.min(100,Math.round(eaten/G.g*100)):0;
   const bar=(id,cls,icon,title,sub,extra)=>`<button class="hbar ${cls}" id="${id}"><span class="hbi">${ic(icon)}</span><span class="hbt"><b>${title}</b><span>${sub}</span>${extra||''}</span>${ic('chevR','hbc')}<span class="hbbg">${ic(icon)}</span></button>`;
