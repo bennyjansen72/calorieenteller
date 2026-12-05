@@ -1,4 +1,4 @@
-const APP_VERSION='4.3.0';
+const APP_VERSION='4.4.0';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -320,6 +320,7 @@ let logRows=[], logReturn=false;
 function renderCounts(){
   const n=typeof shop!=='undefined'?shop.filter(i=>!i.done).length:0, b=$('shopbadge');
   b.hidden=!n; b.textContent=n>99?'99+':n;
+  if(document.body.dataset.tab==='home'&&typeof renderHome==='function') renderHome(); // beginscherm actueel houden
 }
 function render(){
   typeChips(); renderCounts();
