@@ -9,6 +9,10 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   const b=await chromium.launch(),c=await b.newContext({...devices['iPhone 14']}),p=await c.newPage();
   const errs=[];p.on('pageerror',e=>errs.push(e.message));
   await p.goto(url);
+  // het beginscherm met drie grote balken
+  assert(await p.isVisible('#hshop')&&await p.isVisible('#hrec')&&await p.isVisible('#hcal'),'beginscherm met drie balken');
+  assert(!(await p.isVisible('#dock')),'geen invoerbalk op het beginscherm');
+  await p.click('#hcal');assert(await p.isVisible('#dock'),'Calorieën opent Vandaag');assert(p.url().endsWith('#vandaag'));
   // een nieuwe gebruiker begint zonder gegevens: niemand anders zijn gewicht of leeftijd
   assert.deepStrictEqual(await p.evaluate(()=>prof),{},'geen standaardgegevens van iemand anders');
   assert((await p.textContent('#rest')).includes('Vul je gegevens in'),'vraagt om eigen gegevens');

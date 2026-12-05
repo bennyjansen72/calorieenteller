@@ -590,3 +590,27 @@ h2.aisle .an{margin-left:auto;font-size:13px;font-weight:600;color:var(--mu);bac
 .csec{padding:10px 4px 0}
 .psec{font-weight:700;font-size:16px;margin:2px 0 12px}
 .steps+.psec{margin-top:20px}
+
+/* ----- beginscherm: drie grote balken ----- */
+.home-h{min-height:96px;padding-top:18px}
+.home-h h1{text-transform:none}
+.hfam{display:flex;align-items:center;gap:6px;margin:6px 0 0;color:var(--mu);font-size:15px;font-weight:500}
+.hfam .i{width:18px;height:18px}
+.hbars{display:flex;flex-direction:column;gap:14px;margin-top:6px}
+.hbar{position:relative;overflow:hidden;display:flex;align-items:center;gap:16px;width:100%;min-height:118px;padding:20px 18px 20px 20px;border:0;border-radius:26px;text-align:left;color:#fff;background:linear-gradient(135deg,var(--c1),var(--c2));box-shadow:0 10px 26px -10px var(--c2);transition:transform .15s}
+.hbar:active{transform:scale(.975)}
+.hbar.shop{--c1:#ffae3b;--c2:#f2711f}
+.hbar.rec{--c1:#ff6b8a;--c2:#d6335a}
+.hbar.cal{--c1:#43d873;--c2:#14934a}
+.hbi{flex:none;width:58px;height:58px;border-radius:18px;background:rgba(255,255,255,.22);display:grid;place-items:center}
+.hbi .i{width:32px;height:32px;stroke-width:2}
+.hbt{flex:1;min-width:0;position:relative;z-index:1}
+.hbt b{display:block;font-size:25px;font-weight:700;letter-spacing:-.4px;line-height:1.15}
+.hbt span{display:block;font-size:15px;opacity:.92;margin-top:3px}
+.hbt em{display:inline-block;font-style:normal;font-size:13px;font-weight:600;background:rgba(255,255,255,.24);border-radius:10px;padding:3px 9px;margin-top:8px}
+.hbc{width:24px;height:24px;stroke-width:2.4;opacity:.9;position:relative;z-index:1}
+.hbbg{position:absolute;right:-18px;bottom:-26px;opacity:.13;pointer-events:none}
+.hbbg .i{width:130px;height:130px;stroke-width:1.6}
+.hprog{display:block;height:7px;border-radius:4px;background:rgba(255,255,255,.28);margin-top:10px;overflow:hidden;max-width:240px}
+.hprog i{display:block;height:100%;border-radius:4px;background:#fff}
+@media(prefers-color-scheme:dark){.hbar{box-shadow:none}}
