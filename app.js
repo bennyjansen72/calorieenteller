@@ -1,4 +1,4 @@
-const APP_VERSION='4.5.0';
+const APP_VERSION='4.6.0';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -560,7 +560,9 @@ function addSheet(){
   openSheet(`<h3 style="text-transform:none">Toevoegen</h3><p>Typen of inspreken kan altijd in de balk onderin. Of kies hier:</p>
   <div class="addgrid">${b('ad-scan','#0a84ff','barcode','Streepjescode','Scan een verpakking')}${b('ad-photo','#ff9500','camera','Foto','Van je bord')}
   ${b('ad-rec','#34c759','book','Recept','Uit je kookboek')}${b('ad-meal','#af52de','bowl','Maaltijd','Die je bewaarde')}
-  ${b('ad-sport','#ff3b30','bolt','Sport','Training of wedstrijd')}${b('ad-steps','#30b0c7','steps','Stappen','Van je horloge')}</div>`);
+  ${b('ad-sport','#ff3b30','bolt','Sport','Training of wedstrijd')}${b('ad-steps','#30b0c7','steps','Stappen','Van je horloge')}</div>
+  <button class="btn ghost" id="ad-mkt" style="margin-top:12px">${ic('barcode')}Alleen bekijken wat erin zit</button>`);
+  $('ad-mkt').onclick=()=>{closeSheet();markt.open()};
   $('ad-scan').onclick=()=>{closeSheet();scanStart()}; $('ad-photo').onclick=mealSheet;
   $('ad-rec').onclick=()=>{closeSheet();showTab('recipes')}; $('ad-meal').onclick=()=>{closeSheet();mealsSheet()};
   $('ad-sport').onclick=()=>workoutSheet(null); $('ad-steps').onclick=stepsSheet;

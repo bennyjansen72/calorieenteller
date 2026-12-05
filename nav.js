@@ -92,7 +92,9 @@ function renderHome(){
   ${bar('hshop','shop','cart','Boodschappen',open?open+(open===1?' product':' producten')+' op de lijst':'Nog niets op de lijst',low?`<em>${low} in de stash bijna op</em>`:'')}
   ${bar('hrec','rec','book','Recepten',recipes.length?recipes.length+(recipes.length===1?' recept':' recepten')+(nf?' · '+nf+' favoriet':''):'Voeg je eerste recept toe')}
   ${bar('hcal','cal','flame','Calorieën',G?nl(eaten)+' van '+nl(G.g)+' kcal vandaag':nl(eaten)+' kcal gegeten vandaag',G?`<i class="hprog"><i style="width:${pct}%"></i></i>`:'')}
-  </div>`;
+  </div>
+  <button class="hmkt" id="hmkt"><span class="hbi">${ic('barcode')}</span><span class="hbt"><b>Supermarkt</b><span>Scan een product en zie wat erin zit</span></span>${ic('chevR','hbc')}</button>`;
+  $('hmkt').onclick=()=>markt.open();
   $('hshop').onclick=()=>showTab('shop',{top:true,anim:'push'});
   $('hrec').onclick=()=>showTab('recipes',{top:true,anim:'push'});
   $('hcal').onclick=()=>{day=new Date();showTab('today',{top:true,anim:'push'})};
