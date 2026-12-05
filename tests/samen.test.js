@@ -14,7 +14,7 @@ const wait=(p,fn,arg,ms=10000)=>p.waitForFunction(fn,arg,{timeout:ms});
   const b=await chromium.launch(), errs=[];
   const phone=async(name,app)=>{
     const c=await b.newContext({...devices['iPhone 14'],serviceWorkers:'block'});
-    await c.addInitScript(()=>{window.SAMEN_EMU={projectId:'demo-calorieenteller'}});
+    await c.addInitScript(()=>{window.SAMEN_EMU={projectId:'demo-calorieenteller'};window.SAMEN_BK_WAIT=300});
     // app: de app op het beginscherm van de iPhone (los van Safari)
     if(app) await c.addInitScript(()=>Object.defineProperty(navigator,'standalone',{get:()=>true}));
     // de Firebase-bibliotheek komt in de test uit node_modules in plaats van van gstatic.com
@@ -72,8 +72,17 @@ const wait=(p,fn,arg,ms=10000)=>p.waitForFunction(fn,arg,{timeout:ms});
   console.log('✓ Anna doet mee; haar brood en Benny\'s melk en Stash staan bij allebei');
   await hasRec(a,'Pannenkoeken'); await photoOk(a,'Pannenkoeken'); await photoOk(bb,'Lasagne');
   assert.deepStrictEqual(await recs(a),['Lasagne','Pannenkoeken']); assert.deepStrictEqual(await recs(bb),['Lasagne','Pannenkoeken']);
-  assert(await a.evaluate(()=>recipes.find(r=>r.name==='Lasagne').fav)&&!(await bb.evaluate(()=>recipes.find(r=>r.name==='Lasagne').fav)),'favoriet blijft van Benny');
-  console.log('✓ recepten met foto gaan mee naar het huishouden, zonder dubbele lasagne; favorieten blijven persoonlijk');
+  // Benny's favoriet van vóór het delen wordt "Favorieten Benny", en Anna ziet dat ook
+  await wait(bb,()=>{const r=recipes.find(r=>r.name==='Lasagne');return r.fv&&Object.values(r.fv).includes('Benny')});
+  assert(await a.evaluate(()=>isFav(recipes.find(r=>r.name==='Lasagne'))&&!recipes.some(r=>r.fav)),'favoriet van Benny omgezet');
+  assert(!(await bb.evaluate(()=>isFav(recipes.find(r=>r.name==='Lasagne')))),'niet Anna haar favoriet');
+  await bb.click('#tab-recipes'); await bb.waitForSelector('#rfil button:has-text("Favorieten Benny")');
+  await bb.click('#rfil button:has-text("Favorieten Benny")'); assert.deepStrictEqual(await bb.$$eval('#rlist [data-id]',x=>x.map(e=>e.dataset.id)),['r-las'],'rubriek Favorieten Benny');
+  await bb.click('#rfil button:has-text("Alles")');
+  console.log('✓ recepten met foto gaan mee naar het huishouden, zonder dubbele lasagne; favorieten worden "Favorieten Benny"');
+  // automatische back-up: Benny's telefoon maakte er vandaag een
+  await wait(a,()=>samenEmu.backups()&&samenEmu.backups().length===1,null,15000);
+  console.log('✓ automatische back-up van vandaag gemaakt');
 
   // --- toevoegen en afvinken lopen direct mee ---
   await a.click('#tab-shop'); await a.fill('#shin','500 g kaas'); await a.press('#shin','Enter');
@@ -125,9 +134,16 @@ const wait=(p,fn,arg,ms=10000)=>p.waitForFunction(fn,arg,{timeout:ms});
   await a.waitForSelector('.lastby:has-text("Anna")'); assert((await a.textContent('.lastby')).includes('Laatst gewijzigd door Anna vandaag'),'wie het wijzigde');
   assert((await a.textContent('#pg-detail')).includes('45 minuten bakken'),'nieuwe bereiding bij Benny');
   assert(await a.evaluate(()=>imgOf(recipes.find(r=>r.id==='r-las').img)!==''),'foto blijft na bewerken');
-  // Anna maakt de pannenkoeken favoriet: niet bij Benny
-  await bb.evaluate(()=>recipeView('r-pan')); await bb.click('#rfav'); await a.waitForTimeout(1500);
-  assert(!(await a.evaluate(()=>recipes.find(r=>r.id==='r-pan').fav)),'favoriet van Anna niet bij Benny');
+  // Anna maakt de pannenkoeken favoriet: bij Benny staat hij onder Favorieten Anna, niet bij zijn eigen favorieten
+  await bb.evaluate(()=>recipeView('r-pan')); const et0=await bb.evaluate(()=>recipes.find(r=>r.id==='r-pan').et); await bb.click('#rfav');
+  await wait(a,()=>{const r=recipes.find(r=>r.id==='r-pan');return r.fv&&Object.values(r.fv).includes('Anna')});
+  assert(!(await a.evaluate(()=>isFav(recipes.find(r=>r.id==='r-pan')))),'favoriet van Anna niet bij Benny');
+  assert.strictEqual(await bb.evaluate(()=>recipes.find(r=>r.id==='r-pan').et),et0,'een favoriet is geen wijziging van het recept');
+  // Benny zet de lasagne (open bij hem) ook bij Favorieten Anna
+  await a.click('#rfavs button:has-text("Anna")');
+  await wait(bb,()=>isFav(recipes.find(r=>r.id==='r-las')));
+  assert((await a.textContent('.lastby')).includes('Anna'),'"laatst gewijzigd" blijft bij een favoriet');
+  console.log('✓ favorieten per persoon: gedeeld, en ook bij een ander onder te brengen');
   // Benny voegt een recept met foto toe; Anna verwijdert het weer, en dan gaat de foto ook online weg
   await addRec(a,{id:'r-soep',name:'Tomatensoep',por:'4',ings:[{name:'tomaat',g:'1000',k:'18',p:'1',c:'3',f:'0'}]},'#e52');
   await hasRec(bb,'Tomatensoep'); await photoOk(bb,'Tomatensoep');
@@ -156,6 +172,7 @@ const wait=(p,fn,arg,ms=10000)=>p.waitForFunction(fn,arg,{timeout:ms});
   await cc.goto(url); await cc.click('#tab-me'); await cc.click('#msamen'); await login(cc,'old','','benny@test.nl');
   await cc.waitForSelector('.smhh'); assert((await cc.textContent('.smhh')).includes('Familie Test'),'huishouden hersteld');
   await has(cc,'shop','eieren'); await has(cc,'stash','rijst'); await hasRec(cc,'Stamppot'); await photoOk(cc,'Lasagne');
+  assert(await cc.evaluate(()=>isFav(recipes.find(r=>r.id==='r-las'))),'favorieten komen mee na opnieuw installeren');
   await C.c.close();
   console.log('✓ op een tweede telefoon is inloggen genoeg');
 
@@ -191,6 +208,21 @@ const wait=(p,fn,arg,ms=10000)=>p.waitForFunction(fn,arg,{timeout:ms});
   await hh.click('#smleave'); await wait(hh,()=>!localStorage.getItem('cal.samen'),null,15000); assert((await items(hh)).includes('yoghurt'),'Opa houdt zijn kopie');
   await G.c.close(); await H.c.close();
   console.log('✓ Google in Safari, wachtwoord erbij, en zo inloggen in de app op het beginscherm');
+
+  // --- back-up: een verwijderd recept terugzetten, en meer dan 20 back-ups ruimt de oudste op ---
+  await a.evaluate(()=>{recipes=recipes.filter(r=>r.id!=='r-las');saveRecipes()}); await wait(bb,()=>!recipes.some(r=>r.id==='r-las'));
+  await a.click('#tab-me'); await a.click('#msamen'); await a.waitForSelector('#smbk'); assert((await a.textContent('#smbk')).includes('Laatste: vandaag'),'back-up zichtbaar');
+  await a.click('#smbk'); await a.click('#bklist [data-bk]'); await a.waitForSelector('#bkgone');
+  assert((await a.textContent('#sheet')).includes('Sindsdien verwijderd: Lasagne'),'laat zien wat weg is');
+  await a.click('#bkgone'); await hasRec(bb,'Lasagne'); await photoOk(bb,'Lasagne');
+  assert(await a.evaluate(()=>isFav(recipes.find(r=>r.id==='r-las'))),'met favorieten terug');
+  const today=(await a.evaluate(()=>samenEmu.backups()))[0];
+  for(let i=1;i<=21;i++) await a.evaluate(id=>samenEmu.oldBackup(id),'2025-01-'+String(i).padStart(2,'0'));
+  await wait(a,()=>samenEmu.backups().length===22); await a.evaluate(()=>samenEmu.make());
+  await wait(a,()=>samenEmu.backups().length===20);
+  const kept=await a.evaluate(()=>samenEmu.backups()); assert(kept[0]===today&&!kept.includes('2025-01-02')&&kept.includes('2025-01-03'),'oudste weg: '+kept);
+  assert(!(await a.evaluate(()=>samenEmu.part('2025-01-01_0'))),'inhoud van oude back-up ook weg');
+  console.log('✓ back-up: verwijderd recept terug, en nooit meer dan 20 back-ups');
 
   // --- de beheerder haalt Anna eruit: zij houdt haar kopie, de oude link werkt niet meer ---
   await a.click('#tab-me'); await a.click('#msamen'); await a.waitForSelector('#smmem [data-rm]');

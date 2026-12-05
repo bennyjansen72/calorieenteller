@@ -46,6 +46,9 @@ service cloud.firestore {
       match /stash/{id} { allow read, write: if isMember(hid); }
       match /recipes/{id} { allow read, write: if isMember(hid); }
       match /photos/{id} { allow read, write: if isMember(hid); }
+      // automatische back-ups: per dag een overzicht (backups) en de inhoud in stukken van hooguit 1 MB (backupdata)
+      match /backups/{id} { allow read, write: if isMember(hid); }
+      match /backupdata/{id} { allow read, write: if isMember(hid); }
     }
   }
 }

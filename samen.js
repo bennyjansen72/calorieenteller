@@ -30,11 +30,14 @@ const saveSync=()=>{try{save('cal.sbase',base);save('cal.spend',pendW)}catch(e){
 const savePQ=()=>{try{save('cal.sphoto',pendP)}catch(e){}};
 const resetSync=()=>{KINDS.forEach(k=>{base[k]={};pendW[k]={}});pendP={};saveSync();savePQ()};
 let merge=null, members=[], unsubM=null, unsubH=null, mine=null, busy=false, live=false, hiddenAt=0, oN=0;
+// automatische back-ups (zie onder): de lijst met back-ups, of de fout als Firebase ze (nog) weigert
+let bks=null, bkErr=null, unsubB=null, bkBusy=false, bkTimer=null;
 
 const setSt=v=>{st=v; if(v) save('cal.samen',v); else {localStorage.removeItem('cal.samen'); resetSync()}};
 const setInvite=v=>{invite=v; if(v) save('cal.invite',v); else localStorage.removeItem('cal.invite')};
 const listOf=k=>k==='shop'?shop:k==='stash'?stash:recipes;
-// wat er van een recept gedeeld wordt: alles behalve je eigen favoriet; foto's alleen als verwijzing ('idb:<id>')
+// wat er van een recept gedeeld wordt: alles behalve de oude favoriet van alleen deze telefoon; foto's alleen als verwijzing ('idb:<id>').
+// De favorieten per persoon (fv: {uid: naam}) gaan wel mee, zodat iedereen ziet wat bij wie hoort.
 function rep(k,i){
   if(k!=='recipes') return i;
   const o={...i}; delete o.fav;
@@ -62,7 +65,11 @@ function boot(){
     if(EMU){U.connectAuthEmulator(auth,'http://127.0.0.1:'+(EMU.auth||9099),{disableWarnings:true});S.connectFirestoreEmulator(db,'127.0.0.1',EMU.firestore||8080)}
     // alleen in de tests: inloggen met een nep-Google-account van de emulator
     if(EMU) window.samenEmu={google:t=>U.signInWithCredential(auth,U.GoogleAuthProvider.credential(t)),
-      photo:async id=>(await S.getDocFromServer(ref('households',st.hid,'photos',id))).exists()};
+      photo:async id=>(await S.getDocFromServer(ref('households',st.hid,'photos',id))).exists(),
+      backups:()=>bks&&bks.map(b=>b.id), make:()=>bkMake(true),
+      oldBackup:id=>S.writeBatch(db).set(ref('households',st.hid,'backups',id),{at:0,by:st.uid,byName:'Test',n:1,ph:[],nr:0,ns:0,nt:0})
+        .set(ref('households',st.hid,'backupdata',id+'_0'),{d:'{"v":1,"recipes":[]}'}).commit(),
+      part:async id=>(await S.getDocFromServer(ref('households',st.hid,'backupdata',id))).exists()};
     await new Promise(res=>U.onAuthStateChanged(auth,u=>{user=u;res();onAuth(u)}));
   })();
   booting.catch(e=>{console.warn('samen: laden lukt niet',e);booting=null});
@@ -84,12 +91,14 @@ function start(){
     members=snap.docs.map(d=>({uid:d.id,...d.data()})).sort((a,b)=>(a.uid===st.ownerUid?-1:b.uid===st.ownerUid?1:0)||String(a.name||'').localeCompare(String(b.name||''),'nl'));
     if(st&&members.length&&st.n!==members.length){st.n=members.length;setSt(st)} paint();
   },lost);
+  bkWatch(path);
   unsubH=S.onSnapshot(S.doc(db,...path),d=>{const h=d.data(); if(!h||!st) return;
     Object.assign(st,{name:h.name,ownerUid:h.owner,owner:h.owner===st.uid,invite:h.invite}); setSt(st); paint()},lost);
 }
 function stop(){
   KINDS.forEach(k=>{if(unsub[k])unsub[k](); unsub[k]=null; ready[k]=false; pend[k]=false});
   if(unsubM)unsubM(); if(unsubH)unsubH(); unsubM=unsubH=null; members=[]; merge=null; live=false;
+  if(unsubB)unsubB(); unsubB=null; bks=null; bkErr=null; clearTimeout(bkTimer);
 }
 // de lijst zoals hij hoort te zijn: wat Firebase liet zien, met daaroverheen je eigen wijzigingen die nog onderweg zijn
 function view(k){ const m=Object.assign({},base[k]); for(const [id,p] of Object.entries(pendW[k])){ if(p.c===null) delete m[id]; else m[id]=p.c } return m }
@@ -97,6 +106,7 @@ const itemsOf=m=>Object.values(m).map(c=>JSON.parse(c)).sort((a,b)=>(a.o||0)-(b.
 function stamp(k,i){ if(k==='recipes') return false; let f=false; if(i.o==null){i.o=Date.now()+(oN++);f=true} if(!i.by){i.by=st.uid;i.byName=st.me||'';f=true} return f }
 // wie een recept het laatst wijzigde, en wanneer
 const edited=i=>{i.eb=st.uid;i.ebName=st.me||'';i.et=Date.now()};
+const noStamp=c=>{const o=JSON.parse(c); ['fv','eb','ebName','et'].forEach(f=>delete o[f]); return canon(o)};
 // foto's die er in de gedeelde recepten bij kwamen gaan online, foto's die nergens meer in staan gaan eraf
 function notePhotos(before,after){
   let n=0;
@@ -133,7 +143,9 @@ function onSnap(k,snap){
     if(mergedRec) notePhotos(refsIn(srv),refsIn(view(k)));
     // wat Firebase al heeft, hoeft niet nog eens; de rest (bijvoorbeeld van zonder bereik) gaat nu alsnog mee
     for(const id of Object.keys(P)) if((srv[id]??null)===P[id].c) delete P[id];
-    saveSync(); applyRemote(k,itemsOf(view(k))); flush(k); if(k==='recipes') getPhotos(); return;
+    saveSync(); applyRemote(k,itemsOf(view(k))); flush(k);
+    if(k==='recipes'){ if(typeof favMigrate==='function'&&favMigrate(st.uid,st.me||myName())) push('recipes'); getPhotos() }
+    bkSoon(); return;
   }
   base[k]=srv;
   // Firebase heeft alles bevestigd: eigen wijzigingen hoeven dan niet meer voor te gaan
@@ -145,7 +157,8 @@ function push(k){
   if(!st) return;
   const loc=listOf(k), cur=view(k), P=pendW[k], ids=new Set(), ch=[], now=Date.now(); let fix=false;
   loc.forEach(i=>{ ids.add(i.id); if(stamp(k,i)) fix=true; let c=canon(rep(k,i)); if(cur[i.id]===c) return;
-    if(k==='recipes'){ edited(i); fix=true; c=canon(rep(k,i)) }
+    // een favoriet aan- of uitzetten is geen wijziging van het recept: dan blijft "laatst gewijzigd door" staan
+    if(k==='recipes'&&(!cur[i.id]||noStamp(cur[i.id])!==noStamp(c))){ edited(i); fix=true; c=canon(rep(k,i)) }
     P[i.id]={c,t:now}; ch.push(i.id) });
   Object.keys(cur).forEach(id=>{ if(!ids.has(id)){ P[id]={c:null,t:now}; ch.push(id) } });
   if(fix) try{save('cal.'+k,loc)}catch(e){}
@@ -181,8 +194,12 @@ async function upPhotos(){
   }
 }
 function delPhotos(){
+  const keep=bkRefs(); if(!keep) return;   // nog niet bekend welke foto's in de back-ups staan: later
   for(const [id,w] of Object.entries(pendP)){
-    if(w!=='del'||sending.has(id)) continue; sending.add(id);
+    if(w!=='del'||sending.has(id)) continue;
+    // een back-up gebruikt deze foto nog: laten staan; hij gaat weg als die back-up opgeruimd wordt
+    if(keep.has(id)){ delete pendP[id]; savePQ(); continue }
+    sending.add(id);
     S.deleteDoc(ref('households',st.hid,'photos',id)).then(()=>{ if(pendP[id]==='del'){delete pendP[id];savePQ()} },e=>photoErr(id,e)).finally(()=>sending.delete(id));
   }
 }
@@ -221,6 +238,109 @@ function lost(e){
     toast('Je bent niet meer lid van '+(name||'het huishouden')+'. Je lijsten staan nog op deze telefoon.');
     paint(); if(typeof tab!=='undefined'&&tab==='me'&&$('pg-detail').hidden) renderMe();
   }
+}
+
+// ----- automatische back-up van wat jullie delen -----
+// Wie als eerste van de dag de app opent, maakt een back-up in Firebase van de recepten (met favorieten), de boodschappenlijst
+// en de Stash. Eén per dag (de naam is de datum, dus twee telefoons tegelijk maken geen dubbele), en alleen de laatste 20 blijven.
+// Foto's worden niet nog eens opgeslagen: een back-up onthoudt welke foto's erbij horen, en die blijven online zolang een back-up ze nodig heeft.
+// Een document in Firestore mag maximaal 1 MB zijn, dus een grote back-up gaat in stukken (backupdata/<datum>_0, _1, ...).
+const BK_MAX=20, BK_PART=240000;
+const bkDay=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function bkWatch(path){
+  if(unsubB) unsubB();
+  // niet via lost(): als de nieuwe beveiligingsregels nog niet gepubliceerd zijn, werkt al het andere gewoon door
+  unsubB=S.onSnapshot(S.collection(db,...path,'backups'),snap=>{
+    bks=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.id<b.id?1:-1); bkErr=null;
+    bkSoon(); delPhotos(); paint();
+  },e=>{ console.warn('samen: back-ups',e&&e.code); bks=null; bkErr=e; unsubB=null; delPhotos(); paint() });
+}
+// welke foto's een back-up nog nodig heeft; null = nog niet bekend
+function bkRefs(){
+  if(bkErr) return new Set();
+  if(!bks) return null;
+  const s=new Set(); bks.forEach(b=>(b.ph||[]).forEach(x=>s.add(x))); return s;
+}
+// even wachten na het openen, zodat de back-up de app niet ophoudt
+function bkSoon(){ clearTimeout(bkTimer); bkTimer=setTimeout(()=>bkMake(false).catch(e=>console.warn('samen: back-up',e)),window.SAMEN_BK_WAIT??8000) }
+async function bkMake(force){
+  if(!st||!db||!user||bkBusy||!bks||!live||!KINDS.every(k=>ready[k])) return false;
+  const id=bkDay(), hid=st.hid;
+  if(!force&&bks.some(b=>b.id===id)) return false;
+  const rs=itemsOf(view('recipes')), sh=itemsOf(view('shop')), sx=itemsOf(view('stash'));
+  if(!rs.length&&!sh.length&&!sx.length) return false;
+  bkBusy=true;
+  try{
+    const txt=canon({v:1,recipes:rs,shop:sh,stash:sx}), parts=[];
+    for(let i=0;i<txt.length;i+=BK_PART) parts.push(txt.slice(i,i+BK_PART));
+    const old=bks.find(b=>b.id===id), b=S.writeBatch(db);
+    parts.forEach((d,i)=>b.set(ref('households',hid,'backupdata',id+'_'+i),{d}));
+    for(let i=parts.length;i<(old&&old.n||0);i++) b.delete(ref('households',hid,'backupdata',id+'_'+i));
+    b.set(ref('households',hid,'backups',id),{at:Date.now(),by:st.uid,byName:st.me||myName(),n:parts.length,
+      ph:[...refsIn(view('recipes'))],nr:rs.length,ns:sh.length,nt:sx.length});
+    await withTimeout(b.commit(),30000);
+    await bkPrune(hid,id);
+    return true;
+  } finally { bkBusy=false }
+}
+// meer dan 20: de oudste weg, met hun stukken, en de foto's die nergens anders meer in staan
+async function bkPrune(hid,made){
+  const all=[...new Set([made,...bks.map(b=>b.id)])].sort().reverse(), gone=all.slice(BK_MAX);
+  if(!gone.length) return;
+  const goneB=bks.filter(b=>gone.includes(b.id)), keepB=bks.filter(b=>!gone.includes(b.id));
+  const need=refsIn(view('recipes')); keepB.forEach(b=>(b.ph||[]).forEach(x=>need.add(x)));
+  Object.keys(pendP).forEach(x=>need.add(x));
+  const photos=new Set(); goneB.forEach(b=>(b.ph||[]).forEach(x=>{ if(!need.has(x)) photos.add(x) }));
+  const refs=[...goneB.flatMap(b=>[ref('households',hid,'backups',b.id),...Array.from({length:b.n||0},(_,i)=>ref('households',hid,'backupdata',b.id+'_'+i))]),
+    ...[...photos].map(x=>ref('households',hid,'photos',x))];
+  for(let i=0;i<refs.length;i+=450){ const b=S.writeBatch(db); refs.slice(i,i+450).forEach(r=>b.delete(r)); await withTimeout(b.commit(),30000) }
+}
+async function bkLoad(b){
+  const hid=st.hid, parts=await Promise.all(Array.from({length:b.n||0},(_,i)=>withTimeout(S.getDocFromServer(ref('households',hid,'backupdata',b.id+'_'+i)))));
+  if(parts.some(p=>!p.exists())) throw {code:'not-found'};
+  return JSON.parse(parts.map(p=>p.data().d).join(''));
+}
+const bkWhen=b=>{const d=new Date(b.at||b.id+'T12:00'), t=new Date(); t.setHours(0,0,0,0);
+  const day=b.id===bkDay()?'vandaag':b.id===bkDay(new Date(t-864e5))?'gisteren':d.toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'});
+  return day+(b.at?' om '+d.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'}):'')};
+function bkLine(){
+  if(bkErr) return bkErr.code==='permission-denied'?'Staat nog uit: de beveiligingsregels in Firebase moeten nog bijgewerkt worden':'Nu niet bereikbaar';
+  if(!bks) return 'Even laden…';
+  if(!bks.length) return 'Elke dag één, de laatste 20 blijven bewaard. De eerste komt zo';
+  return 'Laatste: '+bkWhen(bks[0])+(bks[0].byName?' door '+bks[0].byName:'')+' · '+bks.length+' bewaard';
+}
+function bkSheet(){
+  const b0=bks||[];
+  openSheet(`<h3 style="text-transform:none">Automatische back-up</h3>
+  <p>Elke dag maakt de eerste die de app opent een back-up van de recepten (met favorieten), de boodschappenlijst en de Stash. De laatste ${BK_MAX} blijven bewaard; oudere gaan vanzelf weg. Is er per ongeluk een recept verwijderd of overschreven, dan zet je het hier terug.</p>
+  ${bkErr&&bkErr.code==='permission-denied'?`<p class="smerr">De back-up staat nog uit. De beheerder plakt de nieuwe beveiligingsregels (firestore.rules) in Firebase bij Firestore Database > Regels en kiest Publiceren.</p>`:''}
+  <div class="card lrows" id="bklist">${b0.length?b0.map(b=>`<button class="lrow" data-bk="${esc(b.id)}"><span class="t">${esc(cap(bkWhen(b)))}<small>${b.nr||0} recepten · ${b.ns||0} op de lijst · ${b.nt||0} in de Stash${b.byName?' · door '+esc(b.byName):''}</small></span>${ic('chevR','ch')}</button>`).join(''):'<p class="pmeta" style="padding:12px 16px">Nog geen back-ups.</p>'}</div>
+  <p class="smerr" id="bkerr" role="alert"></p>
+  ${bks?`<button class="btn sec2" id="bknow">${ic('cloud')}Maak nu een back-up</button>`:''}`);
+  if($('bknow')) $('bknow').onclick=async()=>{ const btn=$('bknow'); btn.disabled=true;
+    try{ await bkMake(true); toast('Back-up gemaakt.'); bkSheet() }catch(e){ btn.disabled=false; $('bkerr').textContent=errTxt(e) } };
+  $('bklist').onclick=e=>{const x=e.target.closest('[data-bk]'); if(!x) return; const b=b0.find(y=>y.id===x.dataset.bk); if(b) bkOpen(b)};
+}
+// een back-up bekijken en terugzetten: wat er sindsdien verwijderd is komt terug; nieuwe recepten blijven altijd staan
+async function bkOpen(b){
+  openSheet(`<h3 style="text-transform:none">Back-up van ${esc(bkWhen(b))}</h3><p class="pmeta">Even laden…</p>`);
+  let data;
+  try{ data=await bkLoad(b) }catch(e){ openSheet(`<h3 style="text-transform:none">Back-up van ${esc(bkWhen(b))}</h3><p class="smerr">${esc(errTxt(e))}</p>`); return }
+  const strip=r=>{const o={...r}; ['eb','ebName','et','t'].forEach(f=>delete o[f]); return canon(o)};
+  const now=new Map(recipes.map(r=>[r.id,r])), back=data.recipes||[];
+  const gone=back.filter(r=>!now.has(r.id)), changed=back.filter(r=>now.has(r.id)&&strip(r)!==strip(now.get(r.id)));
+  const names=l=>l.slice(0,8).map(r=>esc(r.name)).join(', ')+(l.length>8?' en nog '+(l.length-8):'');
+  openSheet(`<h3 style="text-transform:none">Back-up van ${esc(bkWhen(b))}</h3>
+  <p>${back.length} recepten. ${gone.length?`Sindsdien verwijderd: ${names(gone)}.`:'Er is sindsdien geen recept verwijderd.'} ${changed.length?`Sindsdien gewijzigd: ${names(changed)}.`:''}</p>
+  <p class="pmeta">Recepten die er later bij kwamen, blijven altijd staan.</p>
+  ${gone.length?`<button class="btn" id="bkgone">Zet ${gone.length===1?'het verwijderde recept':'de '+gone.length+' verwijderde recepten'} terug</button>`:''}
+  ${changed.length?`<button class="btn sec2" id="bkall">Zet ook de gewijzigde recepten terug zoals ze toen waren</button>`:''}`);
+  const put=list=>{ const ids=new Set(list.map(r=>r.id));
+    recipes=recipes.filter(r=>!ids.has(r.id)).concat(list.map(r=>{const o={...r}; delete o.t; return o}));
+    saveRecipes(); closeSheet(); if(typeof tab!=='undefined'&&tab==='recipes'&&$('pg-detail').hidden) renderRecipes();
+    toast(list.length===1?'1 recept teruggezet.':list.length+' recepten teruggezet.') };
+  if($('bkgone')) $('bkgone').onclick=()=>put(gone);
+  if($('bkall')) $('bkall').onclick=()=>{ if(confirm('De '+changed.length+' gewijzigde recepten terugzetten zoals ze op '+bkWhen(b)+' waren? Wat er sindsdien in veranderd is, gaat dan verloren.')) put([...gone,...changed]) };
 }
 
 // ----- inloggen, huishouden maken, meedoen, weggaan -----
@@ -298,6 +418,11 @@ async function dissolve(){
     const rs=(await withTimeout(S.getDocsFromServer(S.collection(db,'households',hid,'recipes')))).docs, ph=new Set();
     rs.forEach(d=>refsOf(d.data()).forEach(x=>ph.add(x)));
     await del([...ph].map(id=>ref('households',hid,'photos',id)));
+    // de back-ups ook, en de foto's die alleen nog in een back-up stonden
+    let bx=[]; try{ bx=(await withTimeout(S.getDocsFromServer(S.collection(db,'households',hid,'backups')))).docs }catch(e){ if(e.code!=='permission-denied') throw e }
+    const bph=new Set(); bx.forEach(d=>(d.data().ph||[]).forEach(x=>{ if(!ph.has(x)) bph.add(x) }));
+    await del([...bph].map(id=>ref('households',hid,'photos',id)));
+    await del(bx.flatMap(d=>[d.ref,...Array.from({length:d.data().n||0},(_,i)=>ref('households',hid,'backupdata',d.id+'_'+i))]));
     for(const k of ['shop','stash','recipes']) await del((await withTimeout(S.getDocsFromServer(S.collection(db,'households',hid,k)))).docs.map(d=>d.ref));
   }catch(e){ start(); throw e }
   await withTimeout(S.deleteDoc(ref('households',hid,'members',uid)));
@@ -331,7 +456,7 @@ const iosApp=()=>ios()&&standalone();
 const provs=()=>user?user.providerData.map(p=>p.providerId):[];
 const viaGoogle=()=>provs().includes('google.com'), hasPw=()=>provs().includes('password');
 const localCount=()=>shop.filter(i=>!i.done).length+stash.length;
-const sharedLine=`<div class="card smwhat"><div><span class="lic" style="--c:#ff2d55">${ic('cart')}</span><span><b>Gedeeld</b>De recepten, de boodschappenlijst en de Stash. Iedereen kan toevoegen, wijzigen en afvinken. Je favorieten zijn van jou.</span></div><div><span class="lic" style="--c:#8e8e93">${ic('user')}</span><span><b>Alleen op je telefoon</b>Wat je eet, je sport, je gewicht en je gegevens.</span></div></div>`;
+const sharedLine=`<div class="card smwhat"><div><span class="lic" style="--c:#ff2d55">${ic('cart')}</span><span><b>Gedeeld</b>De recepten met ieders favorieten, de boodschappenlijst en de Stash. Iedereen kan toevoegen, wijzigen en afvinken. Het staat online bewaard, dus het blijft er ook als je de app verwijdert: opnieuw inloggen is genoeg.</span></div><div><span class="lic" style="--c:#8e8e93">${ic('user')}</span><span><b>Alleen op je telefoon</b>Wat je eet, je sport, je gewicht en je gegevens.</span></div></div>`;
 
 function open(){
   openPage(`${pageHead({back:'Ik',title:'Samen delen'})}<h1 class="ptitle">Samen delen</h1><div id="smroot"><p class="pmeta">Even laden…</p></div>`,{tab:'me'});
@@ -439,13 +564,14 @@ function houseView(root){
   <div class="pbtn"><button class="pri" id="sminv" data-link="${st.invite?esc(inviteLink()):''}">${ic('link')}Nodig iemand uit</button></div>
   <p class="foot smhint">Stuur de link via WhatsApp. Wie hem opent en inlogt, zit daarna in ${esc(st.name||'jullie huishouden')}.</p>
   ${sharedLine}
+  <h2>Back-up</h2><div class="card lrows"><button class="lrow" id="smbk"><span class="lic" style="--c:#34c759">${ic('cloud')}</span><span class="t">Automatische back-up<small>${esc(bkLine())}</small></span>${ic('chevR','ch')}</button></div>
   <h2>Jij</h2><div class="card lrows"><button class="lrow" id="smren"><span class="t">Je naam</span><span class="v">${esc(st.me||myName())}</span></button>
   ${viaGoogle()&&user.email?`<button class="lrow" id="smsetpw"><span class="t">Wachtwoord voor de app<small>${hasPw()?'Ingesteld. Tik om een nieuw wachtwoord te kiezen':'Nodig voor de app op het beginscherm van je iPhone'}</small></span></button>`:''}
   ${st.owner?`<button class="lrow" id="smnew"><span class="t">Nieuwe uitnodigingslink<small>Oude links werken daarna niet meer</small></span></button>`:''}
   <button class="lrow danger" id="smleave"><span class="t">${st.owner?'Huishouden opheffen':'Uit het huishouden gaan'}</span></button></div>
   <p class="smerr" id="smerr" role="alert"></p>
   ${accountFoot()}`;
-  $('sminv').onclick=shareInvite; bindFoot();
+  $('sminv').onclick=shareInvite; bindFoot(); $('smbk').onclick=bkSheet;
   if($('smnoinv')) $('smnoinv').onclick=()=>{setInvite(null);paint()};
   $('smren').onclick=renameSheet;
   if($('smsetpw')) $('smsetpw').onclick=pwSheet; if($('smhintpw')) $('smhintpw').onclick=pwSheet;
@@ -501,6 +627,9 @@ function renameSheet(){
 window.samen={
   push, open,
   get uid(){return st&&st.uid||''},
+  get me(){return st&&(st.me||myName())||''},
+  // de leden, voor de favorieten per persoon: [{uid,name}]
+  get members(){return st?(members.length?members:[{uid:st.uid,name:st.me||myName()}]).map(m=>({uid:m.uid,name:m.name||''})):[]},
   get on(){return !!st},
   get name(){return st&&st.name||''}
 };
