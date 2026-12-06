@@ -690,3 +690,59 @@ body.inmarkt{overflow:hidden}
 .mk-hl button{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border:0;border-radius:14px;background:var(--card);box-shadow:var(--sh);color:var(--tx);text-align:left;font-size:15px}
 .mk-form .mk-hl button{background:var(--in);box-shadow:none}
 .mk-hl b{white-space:nowrap;font-size:16px}.mk-hl small{font-weight:400;color:var(--mu);font-size:12px}
+
+/* ---------- Kassabonnen (bon.js) ---------- */
+.hbars .hbon{margin-top:0;background:linear-gradient(135deg,#2fc9a3,#0d8a70);box-shadow:0 10px 24px -12px #0d8a70}
+@media(prefers-color-scheme:dark){.hbars .hbon{box-shadow:none}}
+.bn-scan{padding:16px 18px;text-align:center}.bn-scan .pbtn{margin-top:0}.bn-scan .pbtn button{min-height:52px;font-size:16px}
+.bn-self{display:inline-block;margin-top:12px;font-size:14px}.bn-scan .sub{color:var(--mu);font-size:14px;margin:8px 0 0}.bn-scan .sub:empty{display:none}
+.bn-chk{padding:14px 16px 12px}.bn-chk>b{display:flex;align-items:center;gap:8px;font-size:17px;margin-bottom:10px}.bn-chk>b .i{width:20px;height:20px;color:var(--ac2)}
+.bn-chk .lnk{display:inline-flex;align-items:center;gap:5px;margin-top:10px;font-size:14px;text-decoration:none}.bn-chk .lnk .i{width:18px;height:18px}
+.bn-chk .mk-hl button{background:var(--in);box-shadow:none}.bn-chk .mk-hl .i{width:18px;height:18px;color:var(--mu)}
+.bn-ic{color:#fff;font-weight:700;font-size:16px;font-style:normal}
+.lic.bn-ic{background:var(--c)}
+.bn-pic{position:relative;display:block;width:100%;height:150px;padding:0;border:0;border-radius:var(--r);overflow:hidden;margin:0 0 12px;background:#000}
+.bn-pic img{width:100%;height:100%;object-fit:cover;object-position:top;opacity:.92}
+.bn-pic span{position:absolute;right:10px;bottom:10px;display:flex;align-items:center;gap:5px;padding:6px 11px;border-radius:14px;background:rgba(0,0,0,.6);color:#fff;font-size:13px;font-weight:600}.bn-pic .i{width:16px;height:16px}
+.bn-meta,.bn-ren{padding:12px 16px 16px}
+.bn-meta label,.bn-ren label{display:block;font-size:13px;color:var(--mu);margin:8px 0 6px}
+.bn-meta input,.bn-ren input{width:100%;height:46px;border:0;border-radius:12px;background:var(--in);color:var(--tx);font-size:17px;padding:0 12px}
+.bn-ren small{display:block;color:var(--mu);font-size:12.5px;margin-top:8px}
+.bn-st{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.bn-st button{height:34px;padding:0 12px;border-radius:17px;border:2px solid transparent;background:var(--in);color:var(--tx);font-size:14px}
+.bn-st button.on{border-color:var(--ac);background:var(--acs);font-weight:600}
+.bn-h{display:flex;align-items:baseline;gap:6px}.bn-h small{color:var(--mu);font-weight:400}
+.bn-row{background:var(--card);border-radius:18px;box-shadow:var(--sh);padding:10px 12px;margin-bottom:8px;border-left:4px solid transparent}
+.bn-row.off{border-left-color:var(--m)}
+.bn-n{width:100%;height:42px;border:0;border-radius:10px;background:var(--in);color:var(--tx);font-size:16.5px;font-weight:600;padding:0 10px}
+.bn-nums{display:flex;gap:8px;align-items:flex-end;margin-top:8px}
+.bn-nums label{flex:1;min-width:0}.bn-nums label:first-child{flex:.7}
+.bn-nums span{display:block;font-size:12px;color:var(--mu);margin:0 0 3px 2px}
+.bn-nums input{width:100%;height:40px;border:0;border-radius:10px;background:var(--in);color:var(--tx);font-size:16px;padding:0 9px;font-variant-numeric:tabular-nums}
+.bn-del{flex:none;width:40px;height:40px;border:0;border-radius:10px;background:none;color:var(--s);display:grid;place-items:center}.bn-del .i{width:20px;height:20px}
+.bn-o{display:block;color:var(--mu);font-size:12px;margin:6px 2px 0}
+.bn-tot{padding:12px 16px}.bn-tot>div{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}
+.bn-tot span{color:var(--mu);font-size:15px}.bn-tot b{font-size:20px;font-variant-numeric:tabular-nums}
+.bn-tot input{width:110px;height:42px;border:0;border-radius:10px;background:var(--in);color:var(--tx);font-size:18px;font-weight:600;text-align:right;padding:0 10px}
+.bn-tot p{margin:6px 0 2px;font-size:14px}.bn-tot p:empty{display:none}.bn-tot p.warn{color:var(--s)}.bn-tot p.ok{color:var(--ac2)}
+.bn-pc{padding:14px 16px}
+.bp-q{margin:0 0 10px;color:var(--mu);font-size:15px}
+.bp-in{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bp-in span{display:block;font-size:13px;color:var(--mu);margin-bottom:4px}.bp-in small{font-size:11.5px}
+.bp-in input{width:100%;height:52px;border:0;border-radius:14px;background:var(--in);color:var(--tx);font-size:24px;font-weight:700;padding:0 12px;font-variant-numeric:tabular-nums}
+.bp-v{margin-top:12px;border-radius:16px;padding:12px 14px;color:#fff}
+.bp-v b{display:block;font-size:21px;letter-spacing:-.2px}.bp-v span{display:block;font-size:15px;margin-top:2px;opacity:.95}
+.bp-v em{display:block;font-style:normal;font-size:14px;font-weight:600;margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.18)}
+.bp-v.ok{background:var(--g)}.bp-v.mid{background:var(--m)}.bp-v.no{background:var(--s)}.bp-v.na{background:var(--in);color:var(--tx)}
+.bp-big{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.bp-big>div{background:var(--in);border-radius:16px;padding:10px 12px}
+.bp-big b{display:block;font-size:28px;font-weight:800;letter-spacing:-.5px;font-variant-numeric:tabular-nums}.bp-big span{color:var(--mu);font-size:13px}
+.bp-how{color:var(--mu);font-size:13px;margin:8px 0 4px}
+.bp-srcs h4{margin:16px 0 4px;font-size:14px;text-transform:none;color:var(--tx)}.bp-srcs h4 small{color:var(--mu);font-weight:400}
+.bp-l{list-style:none;margin:0;padding:0}
+.bp-l li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--ln);font-size:15px}
+.bp-l li span small{display:block;color:var(--mu);font-size:12.5px}
+.bp-l li b{white-space:nowrap;font-variant-numeric:tabular-nums}.bp-l li b small{font-weight:400;color:var(--mu)}
+.bp-l li i{font-style:normal;font-size:10.5px;font-weight:700;text-transform:uppercase;color:#fff;background:var(--m);border-radius:6px;padding:2px 5px;margin-left:6px;vertical-align:2px}
+.bp .btn.ghost{margin-top:14px}
+#mkprice{margin-top:8px}#mkprice .bp{margin-top:8px}

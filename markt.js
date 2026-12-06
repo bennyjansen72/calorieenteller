@@ -115,8 +115,10 @@ function drawProduct(p){
     ${ROWS.slice(1).map(([k,n,u,,sub])=>`<tr class="${sub?'sub':''}"><th>${n}${light(k,v[k])}</th><td>${fmt(v[k],u)}</td>${s?`<td>${fmt(per(k),u)}</td>`:''}</tr>`).join('')}
     </tbody></table>
     <p class="mk-src">${p.own?'Zelf ingevuld of van het etiket gelezen.':'Bron: Open Food Facts. Controleer bij twijfel het etiket.'} <button class="lnk" id="mkedit">Aanpassen</button></p>
-    <div id="mkadd"><button class="btn ghost" id="mkaddb">${ic('plus')}Toevoegen aan vandaag</button></div></div>`;
+    <div id="mkadd"><button class="btn ghost" id="mkaddb">${ic('plus')}Toevoegen aan vandaag</button></div>
+    ${window.bon?`<div id="mkprice"><button class="btn ghost" id="mkpriceb">${ic('tag')}Aanbieding checken</button></div>`:''}</div>`;
   $('mkaddb').onclick=()=>drawAdd(p); $('mkedit').onclick=()=>drawForm(p.code,p);
+  if($('mkpriceb')) $('mkpriceb').onclick=()=>bon.priceCheck($('mkprice'),{name:[p.brand,p.name].filter(Boolean).join(' ')||p.code,code:p.code,size:p.qty||''});
 }
 function drawAdd(p){
   $('mkadd').innerHTML=`<label class="mk-lab">Hoeveel neem je? (gram of ml)</label>

@@ -1,4 +1,4 @@
-const APP_VERSION='4.7.0';
+const APP_VERSION='4.8.0';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -884,7 +884,7 @@ function weekSheet(){
 $('weekbtn').onclick=weekSheet;
 
 // ---------- menu, back-up, maaltijden, diagnose ----------
-const KEYS=['entries','custom','workouts','plans','codes','prof','meals','last','steps','weights','recipes','shop','stash','aisle','shophist'];
+const KEYS=['entries','custom','workouts','plans','codes','prof','meals','last','steps','weights','recipes','shop','stash','aisle','shophist','bonnen','bonalias'];
 async function exportData(){
   const data={app:'calorieenteller',version:APP_VERSION,at:new Date().toISOString()};
   KEYS.forEach(k=>data[k]=load('cal.'+k,null));

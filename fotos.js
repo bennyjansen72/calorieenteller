@@ -54,6 +54,7 @@ const imgsReady=(async()=>{
     for(let i=0;i<recipes.length;i++){const r=recipes[i];if(isData(r.img)||(r.tpics||[]).some(isData)){const n=await storeRecipeImgs(r);if(n!==r){recipes[i]=n;moved++}}}
     if(moved) saveRecipes();
     const used=new Set(); recipes.forEach(r=>[r.img,...(r.tpics||[])].forEach(s=>{if(isRef(s))used.add(s.slice(4))}));
+    load('cal.bonnen',[]).forEach(b=>{if(isRef(b.img))used.add(b.img.slice(4))}); // foto's van kassabonnen (bon.js)
     const loose=[...IMG.keys()].filter(k=>!used.has(k)); if(loose.length) await imgDel(loose);
     return true;
   }catch(e){ console.warn('IndexedDB niet beschikbaar; foto\'s blijven in het recept staan',e); imgDB=null; return false }
