@@ -73,7 +73,19 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   assert(!(await p.isVisible('.row.tl')),'dagverloop niet meer op startscherm');
   await p.click('#logopen');assert(await p.isVisible('#logrows .row.tl'),'dagverloop opent');
   await p.click('#logrows .row.tl >> nth=0');await p.click('#eok');await p.waitForTimeout(400);
-  assert(await p.isVisible('#logrows'),'terug naar dagverloop na aanpassen');await p.click('#sx');
+  assert(await p.isVisible('#logrows'),'terug naar dagverloop na aanpassen');
+  // tijd verzetten door op de tijd te tikken: volgorde en opslag bewegen mee, totaal blijft gelijk
+  const tot0=await p.textContent('#total'), first=await p.getAttribute('#logrows .row.tl >> nth=0','data-id');
+  const ti=p.locator('#logrows .row.tl >> nth=0').locator('.tedit input');
+  await ti.fill('23:45');await ti.evaluate(i=>i.blur());await p.waitForTimeout(300);
+  assert(await p.isVisible('#logrows'),'dagverloop blijft open');
+  assert(!(await p.isVisible('#eok')),'tik op tijd opent niet het aanpasscherm');
+  const lids=await p.$$eval('#logrows .row.tl',rs=>rs.map(r=>r.dataset.id));
+  assert.strictEqual(lids[lids.length-1],first,'regel schuift naar zijn nieuwe tijd');
+  assert.strictEqual(await p.textContent(`#logrows .row[data-id="${first}"] time`),'23:45');
+  assert.strictEqual(await p.evaluate(id=>hm(load('cal.entries',[]).find(e=>e.id===+id).t),first),'23:45','tijd bewaard');
+  assert.strictEqual(await p.textContent('#total'),tot0,'dagtotaal klopt');
+  await p.click('#sx');
   // suggesties tijdens het typen, geen vaste suggesties meer
   assert(!(await p.isVisible('#chips button')),'geen vaste suggesties');
   await p.fill('#txt','pann');await p.dispatchEvent('#txt','input');
