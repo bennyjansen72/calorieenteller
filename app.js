@@ -1,4 +1,4 @@
-const APP_VERSION='4.6.0';
+const APP_VERSION='4.7.0';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -336,7 +336,7 @@ function render(){
   renderRest(total,ws); renderRing(total);
   renderPlanner(diff===0,plan,ws);
   const rows=[...list.map(e=>({t:e.t,h:entryRow(e)})),
-    ...ws.map(w=>({t:w.t,h:`<div class="row tl" data-k="w" data-id="${w.id}"><time>${hm(w.t)}</time><span class="ico w">${SPORTS[w.type].icon}</span><div class="t"><b>${SPORTS[w.type].label}</b><span>${w.min} min · ${esc(w.x||LVL[w.lvl])}</span></div><div class="k w">−${w.kcal} <small>kcal</small></div></div>`})),
+    ...ws.map(w=>({t:w.t,h:`<div class="row tl" data-k="w" data-id="${w.id}">${tcell(w.t)}<span class="ico w">${SPORTS[w.type].icon}</span><div class="t"><b>${SPORTS[w.type].label}</b><span>${w.min} min · ${esc(w.x||LVL[w.lvl])}</span></div><div class="k w">−${w.kcal} <small>kcal</small></div></div>`})),
     ...(plan&&plan.type&&!ws.length?[{t:atTime(...plan.time.split(':').map(Number)),h:`<div class="row tl plan" data-k="p"><time>${plan.time}</time><span class="ico p">${SPORTS[plan.type].icon}</span><div class="t"><b>${SPORTS[plan.type].label} gepland</b><span>${plan.min} min</span></div></div>`}]:[])]
     .sort((a,b)=>a.t-b.t);
   logRows=rows;
@@ -351,7 +351,9 @@ function render(){
   renderMacroRow(list); applyFold();
   if(document.body.dataset.tab==='me'&&typeof renderMe==='function') renderMe(); // gegevens op Ik actueel houden
 }
-const entryRow=e=>`<div class="row tl" data-k="e" data-id="${e.id}"><time>${hm(e.t)}</time>${e.img?`<img class="th" src="${e.img}">`:`<span class="ico ${e.sc}">${CATI[e.cat]||'🍽️'}</span>`}<div class="t"><b>${esc(e.name)}</b><span>${esc(e.amt)}</span></div><div class="k">${e.kcal} <small>kcal</small></div></div>`;
+// de tijd in het dagverloop: tik erop om hem te verzetten (het tijdwiel van de iPhone opent)
+const tcell=t=>`<label class="tedit"><time>${hm(t)}</time><input type="time" value="${hm(t)}" aria-label="Tijd aanpassen"></label>`;
+const entryRow=e=>`<div class="row tl" data-k="e" data-id="${e.id}">${tcell(e.t)}${e.img?`<img class="th" src="${e.img}">`:`<span class="ico ${e.sc}">${CATI[e.cat]||'🍽️'}</span>`}<div class="t"><b>${esc(e.name)}</b><span>${esc(e.amt)}</span></div><div class="k">${e.kcal} <small>kcal</small></div></div>`;
 $('list').onclick=e=>{
   if(e.target.closest('#logopen')) return logSheet();
   const a=e.target.closest('[data-add]'); if(a) return setMoment(a.dataset.add);
@@ -362,16 +364,33 @@ $('list').onclick=e=>{
 function momentSheet(k){
   const m=MOMENTS.find(x=>x[0]===k), es=entries.filter(e=>e.d===dkey(day)&&momentOf(e)===k).sort((a,b)=>a.t-b.t), kc=es.reduce((a,e)=>a+e.kcal,0);
   logReturn=false;
-  openSheet(`<h3 style="text-transform:none">${m[1]}</h3><p>${es.length?kc.toLocaleString('nl-NL')+' kcal · '+es.length+' '+(es.length===1?'regel':'regels')+'. Tik op een regel om aan te passen.':'Nog niets genoteerd.'}</p>
+  openSheet(`<h3 style="text-transform:none">${m[1]}</h3><p>${es.length?kc.toLocaleString('nl-NL')+' kcal · '+es.length+' '+(es.length===1?'regel':'regels')+'. Tik op een tijd om die te verzetten, of op een regel om aan te passen.':'Nog niets genoteerd.'}</p>
   <div id="logrows">${es.map(entryRow).join('')}</div><button class="btn sec2" id="moadd" style="margin-top:14px">${ic('plus')}Iets toevoegen</button>`);
-  $('logrows').onclick=e=>{const r=e.target.closest('.row');if(!r)return;logReturn=()=>momentSheet(k);edit(+r.dataset.id)};
+  timeEdits(()=>momentSheet(k));
+  $('logrows').onclick=e=>{if(e.target.closest('.tedit'))return;const r=e.target.closest('.row');if(!r)return;logReturn=()=>momentSheet(k);edit(+r.dataset.id)};
   $('moadd').onclick=()=>{closeSheet();setMoment(k)};
 }
 function logSheet(){
   logReturn=false;
-  openSheet(`<h3 style="text-transform:none">Dagverloop</h3><p>${esc($('dayname').textContent)} · ${esc($('daydate').textContent)}. Tik op een regel om aan te passen.</p><div id="logrows">${logRows.map(r=>r.h).join('')}</div>`);
-  $('logrows').onclick=e=>{const r=e.target.closest('.row');if(!r)return;logReturn=true;
+  openSheet(`<h3 style="text-transform:none">Dagverloop</h3><p>${esc($('dayname').textContent)} · ${esc($('daydate').textContent)}. Tik op een tijd om die te verzetten, of op een regel om aan te passen.</p><div id="logrows">${logRows.map(r=>r.h).join('')}</div>`);
+  timeEdits(logSheet);
+  $('logrows').onclick=e=>{if(e.target.closest('.tedit'))return;const r=e.target.closest('.row');if(!r)return;logReturn=true;
     if(r.dataset.k==='e')edit(+r.dataset.id);else if(r.dataset.k==='w')workoutSheet(workouts.find(w=>w.id===+r.dataset.id));else if(r.dataset.k==='p')planSheet()};
+}
+// tijd verzetten vanuit de lijst: opslaan, alles opnieuw tellen en de lijst op de nieuwe volgorde zetten
+function timeEdits(again){
+  $('logrows').querySelectorAll('.tedit input').forEach(inp=>{
+    const r=inp.closest('.row'), o=r.dataset.k==='e'?entries.find(x=>x.id===+r.dataset.id):workouts.find(x=>x.id===+r.dataset.id);
+    if(!o) return;
+    const commit=()=>{if(!/^\d\d:\d\d$/.test(inp.value)||inp.value===hm(o.t))return;const m0=r.dataset.k==='e'&&momentOf(o);setTime(o,inp.value);
+      if(r.dataset.k==='e')save('cal.entries',entries);else save('cal.workouts',workouts);render();again();
+      const n=$('logrows').querySelector(`.row[data-k="${r.dataset.k}"][data-id="${o.id}"]`);if(n){n.classList.add('moved');n.scrollIntoView({block:'nearest'})}
+      if(m0&&momentOf(o)!==m0)toast('Nu bij '+MOMENTS.find(x=>x[0]===momentOf(o))[1].toLowerCase()+'.')};
+    inp.addEventListener('input',()=>{if(/^\d\d:\d\d$/.test(inp.value))inp.previousElementSibling.textContent=inp.value});
+    // op de iPhone pas opslaan als het tijdwiel dicht is, anders verspringt de lijst tijdens het draaien
+    inp.addEventListener('change',()=>{if(document.activeElement!==inp)commit()});
+    inp.addEventListener('blur',commit);
+  });
 }
 function backToLog(){if(logReturn){const f=typeof logReturn==='function'?logReturn:logSheet;logReturn=false;setTimeout(f,250)}}
 
