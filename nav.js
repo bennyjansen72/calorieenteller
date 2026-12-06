@@ -83,18 +83,20 @@ function renderHome(){
   const h=new Date().getHours(), hi=h<6?'Goedenacht':h<12?'Goedemorgen':h<18?'Goedemiddag':'Goedenavond';
   const sm=load('cal.samen',null), nl=n=>Math.round(n).toLocaleString('nl-NL');
   const open=shop.filter(i=>!i.done).length, low=stash.filter(s=>s.status!=='ok').length;
-  const nf=recipes.filter(isFav).length;
+  const nf=recipes.filter(isFav).length, nb=load('cal.bonnen',[]).length;
   const tk=dkey(new Date()), eaten=entries.filter(e=>e.d===tk).reduce((a,e)=>a+e.kcal,0), d0=day; day=new Date(); const G=dayGoal(); day=d0;
   const pct=G&&G.g?Math.min(100,Math.round(eaten/G.g*100)):0;
   const bar=(id,cls,icon,title,sub,extra)=>`<button class="hbar ${cls}" id="${id}"><span class="hbi">${ic(icon)}</span><span class="hbt"><b>${title}</b><span>${sub}</span>${extra||''}</span>${ic('chevR','hbc')}<span class="hbbg">${ic(icon)}</span></button>`;
   $('pg-home').innerHTML=`<header class="lt home-h"><div><small>${new Date().toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'})}</small><h1>${hi}</h1>${sm&&sm.name?`<p class="hfam">${ic('users')}${esc(sm.name)}</p>`:''}</div></header>
   <div class="hbars">
   ${bar('hshop','shop','cart','Boodschappen',open?open+(open===1?' product':' producten')+' op de lijst':'Nog niets op de lijst',low?`<em>${low} in de stash bijna op</em>`:'')}
+  <button class="hmkt hbon" id="hbon"><span class="hbi">${ic('scan')}</span><span class="hbt"><b>Kassabonnen</b><span>${nb?nb+(nb===1?' bon':' bonnen')+' · check of een aanbieding echt is':'Scan je bon en check aanbiedingen'}</span></span>${ic('chevR','hbc')}</button>
   ${bar('hrec','rec','book','Recepten',recipes.length?recipes.length+(recipes.length===1?' recept':' recepten')+(nf?' · '+nf+' favoriet':''):'Voeg je eerste recept toe')}
   ${bar('hcal','cal','flame','Calorieën',G?nl(eaten)+' van '+nl(G.g)+' kcal vandaag':nl(eaten)+' kcal gegeten vandaag',G?`<i class="hprog"><i style="width:${pct}%"></i></i>`:'')}
   </div>
   <button class="hmkt" id="hmkt"><span class="hbi">${ic('barcode')}</span><span class="hbt"><b>Supermarkt</b><span>Scan een product en zie wat erin zit</span></span>${ic('chevR','hbc')}</button>`;
   $('hmkt').onclick=()=>markt.open();
+  $('hbon').onclick=()=>{ if(window.bon) bon.open() };
   $('hshop').onclick=()=>showTab('shop',{top:true,anim:'push'});
   $('hrec').onclick=()=>showTab('recipes',{top:true,anim:'push'});
   $('hcal').onclick=()=>{day=new Date();showTab('today',{top:true,anim:'push'})};
