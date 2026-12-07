@@ -69,7 +69,9 @@ let CJ=[{n:'ah',d:[{n:'AH Halfvolle melk',l:'a1',p:1.19,s:'1 l'},{n:'Calvé Pind
   await p.click('.ao-ed[data-i="0"] .ao-kinds button:has-text("n voor")'); await p.fill('.ao-ed[data-i="0"] [data-f=ap]','2,00');
   await p.screenshot({path:'/tmp/aanbod1.png',fullPage:true});
   await p.click('#aosave2'); await p.waitForSelector('text=Voor je boodschappenlijst');
-  const mine=await p.$$eval('.ao-list >> nth=0 >> .ao-row .t',x=>x.map(e=>e.firstChild.textContent.trim()));
+  // per product op je lijst een kaartje met de beste aanbieding per winkel
+  const mine=await p.evaluate(()=>{ const h=[...document.querySelectorAll('#pg-detail h2.bn-h')].find(e=>e.textContent.startsWith('Voor je boodschappenlijst')); const out=[];
+    for(let e=h.nextElementSibling;e&&e.tagName!=='H2';e=e.nextElementSibling) e.querySelectorAll('.ao-row .t').forEach(t=>out.push(t.firstChild.textContent.trim())); return out });
   assert.deepStrictEqual(mine.sort(),['Calvé Pindakaas','Halfvolle melk','Unox Rookworst'],mine.join());
   assert.strictEqual(await p.evaluate(()=>shop.filter(i=>/rookworst/i.test(i.name)).map(i=>[i.g,i.u])[0].join()),'2,st','rookworst met 2 stuks op de lijst');
   assert(await p.evaluate(()=>aanbod._data().offers.every(o=>o.s==='Jumbo'&&o.end==='2026-12-15')));

@@ -269,6 +269,8 @@ function effective(o,base){
 // korte omschrijving van de actie
 function actionText(o){
   const a=o.a||{}, eur=v=>'€ '+Number(v).toFixed(2).replace('.',',');
+  // online aanbiedingen hebben de actie al in woorden (zoals de winkel hem noemt)
+  if(o.lab) return /€|\d,\d\d/.test(o.lab)||!(o.now>0)?o.lab:o.lab+' · '+eur(o.now);
   if(a.t==='nvoor') return a.n+' voor '+eur(a.p);
   if(a.t==='plus') return a.b+'+'+a.f+' gratis';
   if(a.t==='tweede') return a.p===50?'2e halve prijs':a.p===100?'2e gratis':'2e '+a.p+'% korting';

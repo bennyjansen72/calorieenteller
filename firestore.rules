@@ -16,6 +16,13 @@ service cloud.firestore {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
 
+    // supermarktaanbiedingen van PrijsProfeet: de GitHub Action schrijft ze (met een serviceaccount, buiten deze regels om),
+    // alleen ingelogde gebruikers van de app lezen ze. Niemand schrijft ze vanuit de app.
+    match /aanbod/{id} {
+      allow read: if signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+      allow write: if false;
+    }
+
     match /households/{hid} {
       allow read: if isMember(hid);
       allow create: if signedIn()
