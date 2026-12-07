@@ -103,10 +103,11 @@ const shopText=()=>'Boodschappenlijst\n'+byAisle(shop.filter(i=>!i.done)).map(([
 
 function renderShop(){
   const st=shopView==='stash';
-  $('pg-shop').innerHTML=`<header class="lt"><div><small id="shcount"></small><h1>Boodschappen</h1></div><div class="acts">${window.samen&&samen.on?`<button class="ib" id="shsamen" aria-label="Gedeeld met ${esc(samen.name)}">${ic('users')}</button>`:''}${st?'':`<button class="ib" id="shshare" aria-label="Deel lijst">${ic('share')}</button>`}</div></header>
+  $('pg-shop').innerHTML=`<header class="lt"><div><small id="shcount"></small><h1>Boodschappen</h1></div><div class="acts">${window.samen&&samen.on?`<button class="ib" id="shsamen" aria-label="Gedeeld met ${esc(samen.name)}">${ic('users')}</button>`:''}${st||!window.aanbod?'':`<button class="ib" id="shao2" aria-label="Aanbiedingen">${ic('tag')}</button>`}${st?'':`<button class="ib" id="shshare" aria-label="Deel lijst">${ic('share')}</button>`}</div></header>
   <div class="segc shview" id="shview" role="tablist"><button data-v="list" role="tab" aria-selected="${!st}" class="${st?'':'on'}">Lijst<span id="shvn1"></span></button><button data-v="stash" role="tab" aria-selected="${st}" class="${st?'on':''}">Stash<span id="shvn2"></span></button></div>
   <div id="shbody"></div>`;
   if($('shsamen')) $('shsamen').onclick=()=>samen.open();
+  if($('shao2')) $('shao2').onclick=()=>aanbod.open({from:'shop'});
   $('shview').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.v===shopView)return;shopView=b.dataset.v;save('cal.shopview',shopView);renderShop()};
   if(st) stashBody(); else listBody();
 }
@@ -116,17 +117,20 @@ function listBody(){
   $('shbody').innerHTML=`<div class="shopadd"><input class="rin" id="shin" type="text" list="shdl" placeholder="Wat moet je halen?" enterkeyhint="done" autocomplete="off" autocapitalize="sentences"><button id="shgo" aria-label="Toevoegen">${ic('plus')}</button></div>
   <datalist id="shdl">${names().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
   <div class="shprog" id="shprog" hidden><i></i></div>
+  <div id="shao"></div>
   <div id="shsug"></div>
   <div id="shlist"></div>`;
   let redrawT=null, lastSwipe=0;
   const row=i=>{const s=i.st&&stash.find(x=>x.id===i.st), me=meUid();
     const sub=[i.g?fmtAmt(i.g,i.u):'',i.src?'voor '+esc(i.src):'',s&&s.price>0?'beste prijs '+esc(euro(s.price)+(s.store?' bij '+s.store:'')):'',i.by&&me&&i.by!==me&&i.byName?'door '+esc(i.byName):''].filter(Boolean).join(' · ');
-    return `<div class="srow${i.done?' done':''}" data-id="${i.id}" role="button" aria-pressed="${i.done}"><span class="rck">${ic('check')}</span><div class="stx"><b>${esc(i.name)}</b>${sub?`<small>${sub}</small>`:''}</div><button class="sdel" data-ed="${i.id}" aria-label="Wijzig ${esc(i.name)}">${ic('more')}</button></div>`};
+    return `<div class="srow${i.done?' done':''}" data-id="${i.id}" role="button" aria-pressed="${i.done}"><span class="rck">${ic('check')}</span><div class="stx"><b>${esc(i.name)}</b>${sub?`<small>${sub}</small>`:''}${window.aanbod?aanbod.chip(i):''}</div><button class="sdel" data-ed="${i.id}" aria-label="Wijzig ${esc(i.name)}">${ic('more')}</button></div>`};
   const draw=()=>{
     clearTimeout(redrawT); if(!$('shlist')) return;
     const todo=shop.filter(i=>!i.done), done=shop.filter(i=>i.done);
     $('shcount').textContent=shop.length?(todo.length?todo.length+' nog te halen':'Alles gehaald'):''; segCounts();
     $('shprog').hidden=!done.length||!todo.length; $('shprog').firstElementChild.style.width=(shop.length?done.length/shop.length*100:0)+'%';
+    // aanbiedingen voor wat op je lijst staat (aanbod.js)
+    if(window.aanbod){ $('shao').innerHTML=aanbod.banner(todo); if($('aoban')) $('aoban').onclick=()=>aanbod.open({from:'shop'}) }
     // suggesties: wat je vaak haalt en nu niet op de lijst staat
     const onList=new Set(todo.map(i=>norm(i.name)));
     const sug=Object.entries(shopHist).filter(([k,h])=>!onList.has(k)&&h.n>=1).sort((a,b)=>b[1].n-a[1].n||b[1].t-a[1].t).slice(0,10).map(x=>x[1].name);
@@ -149,6 +153,7 @@ function listBody(){
   list.onclick=e=>{
     if(Date.now()-lastSwipe<400) return;
     const ed=e.target.closest('[data-ed]'); if(ed){shopEdit(ed.dataset.ed,draw,del);return}
+    const ao=e.target.closest('[data-ao]'); if(ao&&window.aanbod){aanbod.detail(ao.dataset.ao,'shop');return}
     const r=e.target.closest('.srow'); if(!r) return; const it=shop.find(i=>i.id===r.dataset.id); if(!it) return;
     it.done=!it.done; if(it.done) noteBought(it); saveShop();
     if(it.done&&it.st) stashRestocked(it.st);

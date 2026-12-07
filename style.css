@@ -766,3 +766,38 @@ body.inmarkt{overflow:hidden}
 .bp-z input{width:100%;height:44px;border:0;border-radius:12px;background:var(--in);color:var(--tx);font-size:17px;padding:0 12px}
 .bp-big span small{display:block;font-size:12px;color:var(--mu);margin-top:2px}
 .bp-v .bp-up{display:block;margin-top:4px}
+
+/* ===== Aanbiedingen (aanbod.js) ===== */
+.ao-st{margin:14px 4px 6px;font-size:14px;color:var(--mu);text-transform:none;font-weight:600}
+.ao-list{padding:2px 14px}
+.ao-row{display:flex;align-items:center;gap:8px;border-top:1px solid var(--ln)}.ao-row:first-child{border-top:0}
+.ao-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;border:0;background:none;color:var(--tx);text-align:left;padding:11px 0;font:inherit}
+.ao-main .t{flex:1;min-width:0;font-size:16.5px;font-weight:600}.ao-main .t em{font-style:normal;font-weight:400;color:var(--mu);font-size:14px}
+.ao-main small{display:block;font-weight:400;color:var(--mu);font-size:13px;margin-top:2px;line-height:1.3}.ao-main small b{color:var(--tx);font-weight:600}
+.ao-add,.ao-on{flex:none;width:38px;height:38px;border-radius:19px;border:0;display:grid;place-items:center;padding:0}
+.ao-add{background:var(--acs);color:var(--ac2)}.ao-add .i{width:20px;height:20px;stroke-width:2.4}
+.ao-on{color:var(--ac2)}.ao-on .i{width:20px;height:20px;stroke-width:2.6}
+.ao-pill{flex:none;font-style:normal;font-size:12px;font-weight:700;padding:3px 8px;border-radius:10px;color:#fff;background:var(--mu)}
+.ao-pill.ok{background:var(--g)}.ao-pill.mid{background:var(--m)}.ao-pill.no{background:var(--s)}.ao-pill.na{background:var(--in);color:var(--mu)}
+.ao-empty{color:var(--mu);font-size:14px;margin:12px 0}
+#aodrops .btn{margin:6px 0 12px}
+.ao-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;margin-top:5px;padding:4px 10px 4px 8px;border:0;border-radius:12px;background:rgba(255,149,0,.14);color:#b25e00;font-size:13px;font-weight:600;text-align:left}
+.ao-chip .i{width:15px;height:15px;flex:none}.ao-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ao-chip small{font-weight:500;opacity:.8}
+@media(prefers-color-scheme:dark){.ao-chip{color:#ffb340;background:rgba(255,159,10,.18)}}
+.srow.done .ao-chip{display:none}
+.ao-ban{display:flex;align-items:center;gap:12px;width:100%;border:0;border-radius:var(--r);background:rgba(255,149,0,.13);color:var(--tx);padding:12px 14px;margin:0 0 12px;text-align:left}
+.ao-ban>.i{width:24px;height:24px;color:#ff9500;flex:none}.ao-ban span{flex:1}.ao-ban b{display:block;font-size:15.5px}.ao-ban small{display:block;color:var(--mu);font-size:13px}.ao-ban .ch{width:18px;height:18px;color:var(--mu)}
+.ao-kinds{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.ao-kinds button{height:32px;padding:0 11px;border-radius:16px;border:2px solid transparent;background:var(--in);color:var(--tx);font-size:13.5px}
+.ao-kinds button.on{border-color:var(--ac);background:var(--acs);font-weight:600}
+.ao-ed .bn-nums label:first-child{flex:1}
+.ao-live{margin:10px 2px 2px;font-size:14px;display:flex;flex-direction:column;gap:5px}.ao-live>span{color:var(--mu)}.ao-live b{font-size:15px}
+.ao-v{align-self:flex-start;font-size:13px;font-weight:700;padding:3px 9px;border-radius:10px;color:#fff !important;background:var(--mu)}
+.ao-v.ok{background:var(--g)}.ao-v.mid{background:var(--m)}.ao-v.no{background:var(--s)}.ao-v.na{background:var(--in);color:var(--tx) !important;font-weight:600}
+.ao-li{display:flex;align-items:center;gap:5px;color:var(--ac2) !important;font-weight:600}.ao-li .i{width:16px;height:16px}
+.ao-put{display:flex;align-items:center;gap:8px;color:var(--tx)}.ao-put input{width:20px;height:20px;accent-color:var(--ac)}
+.ao-eg{display:block;color:var(--mu);font-size:12.5px;margin-top:6px}.ao-eg:empty{display:none}
+.ao-big{padding:16px 18px}.ao-big b{display:block;font-size:28px;font-weight:800;letter-spacing:-.4px}.ao-big span{display:block;font-size:17px;margin-top:4px}
+.ao-big small{display:block;color:var(--mu);font-size:14px;margin-top:6px}
+.ao-onl{display:flex;align-items:center;gap:10px;padding:14px 16px;color:var(--ac2);font-weight:600}.ao-onl .i{width:22px;height:22px;flex:none}
+.bp-note{margin:0 0 10px;font-size:15px;font-weight:600}
