@@ -30,17 +30,8 @@ const sizeTxt=z=>z&&(z.m>0||z.st>0)?bon.sizeText(z):'';
 const sizeIn=t=>{ const z=BonParse.sizeFrom(t||''); return z.m>0||z.st>0?z:null };
 
 // ---------- namen vergelijken: 'melk' op je lijst hoort bij 'AH Halfvolle melk 1 l', maar niet bij 'melkchocolade' ----------
-const STOP=new Set(['ah','jumbo','lidl','aldi','plus','dirk','coop','vomar','spar','de','het','een','en','met','van','per','stuk','stuks','st','g','gr','gram','kg','ml','l','cl','liter','x','pak','zak','fles','blik','pot','bak','doos','bio','biologisch','huismerk','alle','soorten','smaken','varianten','diverse','verschillende','of','à','a','nieuw','mini','groot','klein','vers','verse']);
-// eenvoudige stam: meervoud en dubbele klinkers weg ('tomaten' en 'tomaat' worden allebei 'tomat')
-const stem=w=>{ let s=w.replace(/(tjes|jes|en|s|'s)$/,''); if(s.length<3) s=w; return s.replace(/([aeou])\1/g,'$1') };
-const toks0=s=>nk(s).replace(/[,.;+'&]/g,' ').split(' ').filter(w=>w.length>1&&!STOP.has(w)&&!/^\d+$/.test(w)).map(stem);
-// onthouden: met de online aanbiedingen worden duizenden namen vergeleken
-const tokMemo=new Map();
-const toks=s=>{ s=String(s||''); let v=tokMemo.get(s); if(!v){ v=toks0(s); if(tokMemo.size>30000) tokMemo.clear(); tokMemo.set(s,v) } return v };
-// past woord w (van je lijst) bij woord x (van de aanbieding)? Samenstellingen eindigen op het hoofdwoord: 'karnemelk' is melk, 'melkchocolade' niet.
-const hit=(w,x)=>x===w||(w.length>=4&&x.endsWith(w))||(x.startsWith(w)&&x.length-w.length<=2)||(w.length>=5&&x.length>=5&&lev(w,x)<=1);
-function lev(a,b){ if(Math.abs(a.length-b.length)>1) return 9; let p=Array.from({length:b.length+1},(_,i)=>i);
-  for(let i=1;i<=a.length;i++){ const c=[i]; for(let j=1;j<=b.length;j++) c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)); p=c } return p[b.length] }
+// De woordvergelijking staat in lijstprijs.js (ook gebruikt voor 'Waar is je lijst het goedkoopst?'), zodat 'melk' overal hetzelfde betekent.
+const LP=window.LijstPrijs, toks=LP.toks, hit=LP.hit;
 // deel van de woorden van je lijst dat in de naam van de aanbieding terugkomt
 function score(list,name){ const a=toks(list), b=toks(name); if(!a.length||!b.length) return 0; return a.filter(w=>b.some(x=>hit(w,x))).length/a.length }
 // alle namen waaronder je een aanbieding kunt kennen: de gelezen naam, wat je ervan maakte, en hoe het op je bonnen heet
@@ -51,10 +42,11 @@ function namesOf(o){
   try{ bon.names().forEach(p=>{ if(BonParse.nameScore(p,o.n)>=.8||BonParse.nameScore(o.n,p)>=.8) out.push(p) }) }catch(e){}
   return [...new Set(out.filter(Boolean))];
 }
+// een aanbieding geldt alleen voor het product zelf, niet voor een maaltijd, box, pakket of gerecht waar het in zit (LijstPrijs.composite)
 function matchScore(listName,o){
   if((o.li||[]).includes(nk(listName))) return 2;
   const need=toks(listName).length<=2?1:.67;
-  const best=Math.max(0,...namesOf(o).map(n=>score(listName,n)));
+  const best=Math.max(0,...namesOf(o).filter(n=>!LP.composite(LP.syn(listName),n)).map(n=>score(LP.syn(listName),n)));
   return best>=need?best:0;
 }
 
@@ -480,7 +472,7 @@ function openStore(sk,o={}){
   // voor jou: wat je vaak koopt of in je Stash staat (niet al op je lijst)
   const listIds=new Set(lm.map(x=>x.o.id)), mine=[];
   watchNames().forEach(q=>{ if(listItems().some(i=>nk(i.name)===nk(q))) return; const need=toks(q).length<=2?1:.67;
-    const best=now.filter(x=>!listIds.has(x.id)&&score(q,x.n)>=need).sort((a,b)=>(calc0net(a)||99)-(calc0net(b)||99))[0]; if(best&&!mine.some(m=>m.o.id===best.id)) mine.push({q,o:best}) });
+    const best=now.filter(x=>!listIds.has(x.id)&&score(q,x.n)>=need&&!LP.composite(q,x.n)).sort((a,b)=>(calc0net(a)||99)-(calc0net(b)||99))[0]; if(best&&!mine.some(m=>m.o.id===best.id)) mine.push({q,o:best}) });
   const cats=new Map(); now.forEach(x=>{ const c=NET.catName(x.cat); if(!cats.has(c)) cats.set(c,[]); cats.get(c).push(x) });
   const ends=[...new Set(now.map(x=>x.end).filter(Boolean))].sort(), endTxt=ends.length?'Meeste acties t/m '+dEnd(ends.reduce((a,b,_,arr)=>arr.filter(x=>x===b).length>arr.filter(x=>x===a).length?b:a)):'';
   openPage(`${pageHead({back:'Aanbiedingen',title:esc(nm)})}
@@ -527,7 +519,9 @@ function netDetail(o){
   try{ bon.priceCheck($('aopc'),{name:o.n,key:'',code:'',size:o.qty,was:o.was,now:ef,note:o.a.t!=='prijs'?AanbodParse.actionText(o)+(ef?': '+eur(ef)+' per stuk.':''):''}) }catch(e){ $('aopc').innerHTML='<p class="ao-empty">Nog geen eigen prijzen om mee te vergelijken.</p>' }
 }
 
-window.aanbod={open,chip,banner,summary,cjUpdate,detail:(id,f)=>{ if(f) from=f; detail(id) },score,matchScore,bestFor,netMaybe,openStore,
+window.aanbod={open,chip,banner,summary,cjUpdate,srcLine,
+  // voor 'Waar is je lijst het goedkoopst?' (prijsvergelijk.js): de aanbiedingen die vandaag gelden, online en zelf gescand
+  forCompare:()=>({net:netNow(),scan:offers.filter(isActive),t:net.t,ver:netVer+'.'+offers.length}),colorOf:name=>{ const sk=NET&&Object.keys(NET.STORES).find(k=>NET.STORES[k]===name); return sk?storeColor(sk):'#ff9500' },detail:(id,f)=>{ if(f) from=f; detail(id) },score,matchScore,bestFor,netMaybe,openStore,
   _data:()=>({offers,watch,drops,net,netList,netState,netStores}),_setNet:d=>{ setNet(d); net.n=d.n; redraw() }};
 netCacheLoad();
 setTimeout(()=>netMaybe(),2500);

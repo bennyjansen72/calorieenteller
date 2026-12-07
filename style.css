@@ -813,3 +813,34 @@ body.inmarkt{overflow:hidden}
 .ao-cat>summary::-webkit-details-marker{display:none}.ao-cat>summary small{color:var(--mu);font-weight:500}.ao-cat[open]>summary{border-radius:var(--r) var(--r) 0 0}
 .ao-cat>.card{border-radius:0 0 var(--r) var(--r);margin-top:1px}
 a.btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+/* ---------- Waar is je lijst het goedkoopst? (prijsvergelijk.js) ---------- */
+.pv-ent{display:flex;align-items:center;gap:12px;width:100%;border:0;border-radius:var(--r);background:rgba(52,199,89,.13);color:var(--tx);padding:12px 14px;margin:0 0 12px;text-align:left}
+.pv-ent>.i{width:24px;height:24px;color:#34c759;flex:none}.pv-ent span{flex:1}.pv-ent b{display:block;font-size:15.5px}.pv-ent small{display:block;color:var(--mu);font-size:13px}.pv-ent .ch{width:18px;height:18px;color:var(--mu)}
+.pv-wait{display:flex;align-items:center;gap:12px;padding:18px}.pv-wait p{margin:0;color:var(--mu)}
+.pv-wait .spin{width:20px;height:20px;border-radius:50%;border:2.5px solid var(--ln);border-top-color:#34c759;animation:pvspin .8s linear infinite;flex:none}
+@keyframes pvspin{to{transform:rotate(360deg)}}
+.pv-sic{font-size:12px;font-weight:700;letter-spacing:-.2px}
+.pv-hero{padding:16px 18px}.pv-hero>small{color:var(--mu);font-size:13px;text-transform:uppercase;letter-spacing:.4px;font-weight:600}
+.pv-hb{display:flex;align-items:center;gap:12px;margin:6px 0 4px}.pv-hb b{flex:1;font-size:22px}.pv-hb span{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;color:#34c759}
+.pv-hero p{margin:8px 0 0;font-size:15px}.pv-warn{display:flex;gap:6px;align-items:flex-start;color:var(--mu);font-size:13.5px!important}.pv-warn .i{width:16px;height:16px;flex:none;color:#ff9500;margin-top:1px}
+.pv-v{text-align:right;white-space:nowrap}.pv-v b{display:block;font-variant-numeric:tabular-nums}.pv-v small{display:block;font-size:12.5px;color:#ff3b30;font-variant-numeric:tabular-nums}.pv-v small.best{color:#34c759;font-weight:600}
+.pv-r .ch,.pv-i .ch{width:16px;height:16px;color:var(--mu);flex:none}
+.pv-i em,.pv-p em,.pv-o em{font-style:normal;color:var(--mu);font-size:.9em}
+.pv-no{color:#ff3b30}.pv-q{color:#ff9500;font-weight:600}
+.pv-split{padding:14px 18px}.pv-split p{margin:0 0 8px;font-size:15px;line-height:1.4}.pv-split details{margin:0 0 8px}.pv-split summary{color:var(--ac,#007aff);font-size:14px;font-weight:600;cursor:pointer}
+.pv-pair{border-top:1px solid var(--ln);padding-top:10px;margin-top:6px!important}
+.pv-wl{list-style:none;margin:8px 0 0;padding:0}.pv-wl li{display:flex;gap:10px;align-items:flex-start;padding:6px 0}.pv-wl li span{flex:1}.pv-wl b{display:block;font-size:14.5px}.pv-wl small{display:block;color:var(--mu);font-size:13px}
+.pv-tot{display:flex;justify-content:space-between;align-items:center;padding:12px 18px}.pv-tot span{color:var(--mu)}.pv-tot b{font-size:20px;font-variant-numeric:tabular-nums}
+.pv-list{padding:0 0 0 16px}
+.pv-p{display:flex;align-items:center;gap:12px;width:100%;border:0;border-top:1px solid var(--ln);background:none;color:var(--tx);padding:10px 16px 10px 0;text-align:left;font-size:15.5px}
+.pv-p:first-child{border-top:0}.pv-p .t{flex:1;min-width:0}.pv-p .t>b{display:block}.pv-p .t>small{display:block;color:var(--mu);font-size:13px;margin-top:1px}
+.pv-pr{font-weight:600;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}.pv-pr small{display:block;font-weight:400;font-size:12px;color:#ff3b30}
+.pv-p .ch{width:16px;height:16px;color:var(--mu)}
+.pv-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.pv-tag{font-style:normal;font-size:11.5px;font-weight:600;border-radius:6px;padding:2px 6px;background:var(--ln);color:var(--mu)}
+.pv-tag.deal{background:rgba(255,149,0,.16);color:#c76a00}.pv-tag.me{background:rgba(0,122,255,.13);color:#0062cc}.pv-tag.q{background:rgba(255,59,48,.12);color:#d70015}
+.pv-tip{display:flex!important;gap:5px;align-items:flex-start;color:#c76a00!important;margin-top:4px!important}.pv-tip .i{width:14px;height:14px;flex:none;margin-top:1px}
+.pv-opts{max-height:46vh;overflow:auto;margin-top:10px;border-radius:12px;background:var(--card)}
+.pv-o{display:flex;gap:10px;align-items:center;width:100%;border:0;border-top:1px solid var(--ln);background:none;color:var(--tx);padding:10px 12px;text-align:left;font-size:15px}
+.pv-o:first-child{border-top:0}.pv-o .t{flex:1;min-width:0}.pv-o small{display:block;color:#c76a00;font-size:12.5px}.pv-o b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.pv-o.on{background:rgba(0,122,255,.1)}
