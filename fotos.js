@@ -55,6 +55,7 @@ const imgsReady=(async()=>{
     if(moved) saveRecipes();
     const used=new Set(); recipes.forEach(r=>[r.img,...(r.tpics||[])].forEach(s=>{if(isRef(s))used.add(s.slice(4))}));
     load('cal.bonnen',[]).forEach(b=>{if(isRef(b.img))used.add(b.img.slice(4))}); // foto's van kassabonnen (bon.js)
+    load('cal.aanbod',[]).forEach(o=>{if(isRef(o.img))used.add(o.img.slice(4))}); // foto's van aanbiedingen (aanbod.js)
     const loose=[...IMG.keys()].filter(k=>!used.has(k)); if(loose.length) await imgDel(loose);
     return true;
   }catch(e){ console.warn('IndexedDB niet beschikbaar; foto\'s blijven in het recept staan',e); imgDB=null; return false }

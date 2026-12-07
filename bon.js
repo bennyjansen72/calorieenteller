@@ -106,7 +106,7 @@ async function cjCache(){ try{ return await caches.open(CJ_CACHE) }catch(e){ ret
 function cjParse(j){
   const out=[], stores=new Set();
   (Array.isArray(j)?j:[]).forEach(st=>{ const code=String(st.n||'').toLowerCase(), name=CJ_NAMES[code.replace(/[^a-z]/g,'')]||(code.charAt(0).toUpperCase()+code.slice(1));
-    (st.d||[]).forEach(p=>{ if(p&&p.n&&p.p>0){ out.push({s:name,n:p.n,p:+p.p,z:p.s||''}); stores.add(name) } }) });
+    (st.d||[]).forEach(p=>{ if(p&&p.n&&p.p>0){ out.push({s:name,n:p.n,p:+p.p,z:p.s||'',l:p.l||''}); stores.add(name) } }) });
   return {list:out,stores:[...stores]};
 }
 async function cjGet(fetchNew){
@@ -117,7 +117,10 @@ async function cjGet(fetchNew){
     if(!res){ if(!fetchNew) return null; const r=await fetch(CJ_URL); if(!r.ok) throw new Error('HTTP '+r.status); if(c) await c.put(CJ_URL,r.clone()); res=r }
     const d=cjParse(await res.json()); if(!d.list.length) throw new Error('leeg');
     if(fetchNew) save('cal.cjinfo',{t:Date.now(),n:d.list.length,s:d.stores.length});
-    cj=d; return cj;
+    cj=d;
+    // nieuwe winkelprijzen: kijken of iets dat je vaak koopt goedkoper is geworden (aanbod.js)
+    if(fetchNew&&window.aanbod) try{ aanbod.cjUpdate() }catch(e){ console.warn(e) }
+    return cj;
   })();
   try{ return await cjBusy }finally{ cjBusy=null }
 }
@@ -167,8 +170,9 @@ function priceCheck(box,q){
   const S={own,op:null,opErr:false,cj:[]};
   const z0=sizeParse(q.size)||own.find(hasSize)||null;
   box.innerHTML=`<div class="bp">
-    <p class="bp-q">Zie je een aanbieding? Vul de prijzen van het schap in.</p>
-    <div class="bp-in"><label><span>Van <small>(doorgestreept)</small></span><input class="bpv" type="text" inputmode="decimal" placeholder="—"></label><label><span>Voor</span><input class="bpp" type="text" inputmode="decimal" placeholder="—"></label></div>
+    ${q.now>0?'':'<p class="bp-q">Zie je een aanbieding? Vul de prijzen van het schap in.</p>'}
+    ${q.note?`<p class="bp-note">${esc(q.note)}</p>`:''}
+    <div class="bp-in"><label><span>Van <small>(doorgestreept)</small></span><input class="bpv" type="text" inputmode="decimal" placeholder="—" value="${q.was>0?fm(q.was):''}"></label><label><span>Voor${q.now>0&&q.note?' <small>(per stuk)</small>':''}</span><input class="bpp" type="text" inputmode="decimal" placeholder="—" value="${q.now>0?fm(q.now):''}"></label></div>
     <label class="bp-z"><span>Inhoud van dit pak</span><input class="bpz" type="text" placeholder="bijv. 500 g, 1 l of 6 st" value="${esc(z0?sizeText(z0):'')}" autocomplete="off"></label>
     <div class="bp-vd"></div><div class="bp-base"></div><div class="bp-srcs"></div></div>`;
   const $$=s=>box.querySelector(s);
@@ -211,6 +215,19 @@ function priceCheck(box,q){
   if(q.code) opGet(q.code).then(x=>{S.op=x;draw()}).catch(e=>{console.warn(e);S.op=[];S.opErr=true;draw()}); else S.op=[];
 }
 
+// ---------- normale prijs zonder scherm: voor de aanbiedingen (aanbod.js) ----------
+// geeft {base, low, how} per pak van deze inhoud (als die bekend is), uit je bonnen of anders de winkelprijzen (als die al geladen zijn)
+function refPrice(name,size){
+  const tz=packUnit(sizeParse(size)), own=observations().filter(o=>score(name,o.n)>=.75);
+  const ownP=own.map(o=>{ if(tz&&o.per){ if(o.per!==tz.per||!(o.ur>0)) return null; return {r:o.ur*tz.n,paid:o.upaid*tz.n} } return {r:o.r,paid:o.paid} }).filter(Boolean);
+  let base=null, how='', low=null;
+  if(ownP.length){ base=median(ownP.map(o=>o.r)); low=Math.min(...ownP.map(o=>o.paid)); how=ownP.length+'× op je bonnen' }
+  else if(cj){ const hits=cjFind(name,size); let ps=hits.map(p=>p.p);
+    if(tz){ const u=hits.map(p=>{const c=packUnit(sizeParse(p.z));return c&&c.per===tz.per?p.p/c.n*tz.n:null}).filter(x=>x>0); if(u.length) ps=u }
+    if(ps.length){ base=median(ps); low=Math.min(...ps); how='winkelprijzen ('+ps.length+'×)' } }
+  return {base:base!=null?r2(base):null,low:low!=null&&isFinite(low)?r2(low):null,how};
+}
+
 // ---------- scherm Kassabonnen ----------
 function open(){ view=view||'bon'; drawMain() }
 function drawMain(o={}){
@@ -221,6 +238,7 @@ function drawMain(o={}){
   <div class="card bn-scan"><div class="pbtn"><button class="pri" id="bncam">${ic('camera')}Bon scannen</button><button id="bnlib">${ic('image')}Kies foto</button></div>
     <button class="lnk bn-self" id="bnself">Of typ een bon zelf in</button><p class="sub" id="bnstat"></p></div>
   <input type="file" id="bnf1" accept="image/*" capture="environment" hidden><input type="file" id="bnf2" accept="image/*" hidden>
+  ${window.aanbod?`<div class="card lrows"><button class="lrow" id="bnao"><span class="lic" style="--c:#ff9500">${ic('tag')}</span><span class="t">Aanbiedingen<small>${esc(aanbod.summary())}</small></span>${ic('chevR','ch')}</button></div>`:''}
   <div class="card bn-chk"><b>${ic('tag')}Aanbieding checken</b><div class="mk-r"><input type="search" id="bnq" placeholder="Welk product? bijv. halfvolle melk" enterkeyhint="search" autocomplete="off"></div><div id="bnqr"></div>
     <button class="lnk" id="bnmkt">${ic('barcode')}Of scan de streepjescode</button></div>
   <div class="segc" id="bnview"><button data-v="bon" class="${view==='bon'?'on':''}">Bonnen<span>${bonnen.length?' '+bonnen.length:''}</span></button><button data-v="prod" class="${view==='prod'?'on':''}">Producten<span>${ps.length?' '+ps.length:''}</span></button></div>
@@ -233,6 +251,7 @@ function drawMain(o={}){
   $('bnf1').onchange=()=>scan($('bnf1').files[0]); $('bnf2').onchange=()=>scan($('bnf2').files[0]);
   $('bnself').onclick=()=>edit({id:'',s:'',d:dkey(new Date()),tot:null,l:[{n:'',o:'',q:1,p:null,k:0,e:''}]},'');
   $('bnmkt').onclick=()=>{ if(window.markt) markt.open() };
+  if($('bnao')) $('bnao').onclick=()=>aanbod.open({from:'bon'});
   $('bnview').onclick=e=>{const b=e.target.closest('button[data-v]'); if(!b) return; view=b.dataset.v; $('bnview').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); drawList()};
   $('bncj').onclick=async()=>{ const b=$('bncj'); b.textContent='Ophalen…'; try{ await cjGet(true); toast('Winkelprijzen bijgewerkt.'); drawMain({keep:true}) }catch(e){ b.textContent='Opnieuw proberen'; toast('Ophalen lukt nu niet. Controleer je internet.') } };
   $('bnq').oninput=suggest; $('bnq').onkeydown=e=>{if(e.key==='Enter'){const v=$('bnq').value.trim(); if(v) productPage({name:v})}};
@@ -439,6 +458,8 @@ function productPage(q){
   };
 }
 
-window.bon={open,parseReceipt,verdict,priceCheck,score,sizeOf,sizeText,packUnit,lineUnit,cjParse,_data:()=>({bonnen,alias})};
+window.bon={open,parseReceipt,verdict,priceCheck,score,sizeOf,sizeText,sizeParse,packUnit,lineUnit,cjParse,refPrice,
+  cjLoad:()=>cjGet(false),cjFetch:()=>cjGet(true),cjFind:(q,z)=>cjFind(q,z),cjReady:()=>!!cj,cjInfo,
+  names:()=>products().map(p=>p.n),aliasOf:o=>alias[pk(o)],_data:()=>({bonnen,alias})};
 if(location.hash==='#bonnen') setTimeout(open,0);
 })();
