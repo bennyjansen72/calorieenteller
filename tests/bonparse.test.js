@@ -100,4 +100,18 @@ t('Geleerde namen',()=>{
   const r=P.parseReceipt(B.ah,{alias:o=>/halfvolle/i.test(o)?'Halfvolle melk':null});
   assert.strictEqual(r.l[0].n,'Halfvolle melk'); assert.strictEqual(r.l[0].o,'Ah halfvolle melk');
 });
+t('Inhoud per pak uit de naam: gram, ml en stuks',()=>{
+  const z=t=>{const o=P.sizeFrom(t);return [o.m||0,o.u||'',o.st||0]};
+  assert.deepStrictEqual(z('AH KIPFILET 500G'),[500,'g',0]); assert.deepStrictEqual(z('COCA COLA 1,5L'),[1500,'ml',0]);
+  assert.deepStrictEqual(z('Heineken 6x33cl'),[1980,'ml',6]); assert.deepStrictEqual(z('AH EIEREN 10ST'),[0,'',10]);
+  assert.deepStrictEqual(z('Wc-papier 8 rol'),[0,'',8]); assert.deepStrictEqual(z('Kipfilet 1kg'),[1000,'g',0]); assert.deepStrictEqual(z('Melk 1 ltr'),[1000,'ml',0]);
+  assert.deepStrictEqual(z('2 x 0,89'),[0,'',0]); assert.deepStrictEqual(z('Ah jonge kaas 48+'),[0,'',0]); assert.deepStrictEqual(z('Calve pindakaas'),[0,'',0]);
+  const r=P.parseReceipt(B.ah), g=n=>r.l.find(l=>l.n===n);
+  assert.strictEqual(g('Ah kipfilet 500g').m,500); assert.strictEqual(g('Coca cola 1,5l').u,'ml'); assert(!('m' in g('Bospeen')),'gewogen: geen inhoud');
+  assert(!('m' in g('Ah halfvolle melk'))&&!('st' in g('Ah halfvolle melk')),'onbekend blijft leeg');
+  // geleerde inhoud gaat voor, ook bij een naam die niets zegt
+  const r2=P.parseReceipt(B.ah,{alias:o=>/halfvolle/i.test(o)?{n:'Halfvolle melk',m:1000,u:'ml',st:0}:/kipfilet/i.test(o)?{n:'Kipfilet',m:0,u:'',st:2}:null});
+  assert.deepStrictEqual([r2.l[0].n,r2.l[0].m,r2.l[0].u],['Halfvolle melk',1000,'ml']);
+  const k=r2.l.find(l=>l.n==='Kipfilet'); assert.deepStrictEqual([k.m,k.st],[undefined,2]);
+});
 console.log('bonparse: '+n+' tests goed');

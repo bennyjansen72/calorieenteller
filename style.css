@@ -759,3 +759,10 @@ body.inmarkt{overflow:hidden}
 .bp-l li i{font-style:normal;font-size:10.5px;font-weight:700;text-transform:uppercase;color:#fff;background:var(--m);border-radius:6px;padding:2px 5px;margin-left:6px;vertical-align:2px}
 .bp .btn.ghost{margin-top:14px}
 #mkprice{margin-top:8px}#mkprice .bp{margin-top:8px}
+/* inhoud per pak bij een bonregel, en prijs per kilo/liter/stuk */
+.bn-size{margin-top:6px}.bn-size label:first-child{flex:1}.bn-size input{height:36px;font-size:15px}
+.bn-up{display:block;color:var(--mu);font-size:12px;margin:5px 2px 0;font-variant-numeric:tabular-nums}.bn-up:empty{display:none}
+.bp-z{display:block;margin-top:10px}.bp-z span{display:block;font-size:13px;color:var(--mu);margin-bottom:4px}
+.bp-z input{width:100%;height:44px;border:0;border-radius:12px;background:var(--in);color:var(--tx);font-size:17px;padding:0 12px}
+.bp-big span small{display:block;font-size:12px;color:var(--mu);margin-top:2px}
+.bp-v .bp-up{display:block;margin-top:4px}

@@ -2,7 +2,8 @@
 // Losse functies zonder scherm, zodat ze ook buiten de app te testen zijn (node tests/bonparse.test.js).
 // Invoer: de tekst van de bon, of de rijen die bonscan.js teruggeeft: [{t:tekst, c:zekerheid 0-100 van de bedragen, cn:zekerheid naam, i:rijnummer}].
 // Uitvoer: {s:winkel, d:'jjjj-mm-dd', tot, sub, cnt, vd, l:[{n,o,q,p,k,e,w,ri}], chk}
-//   q aantal (of kilo bij e:'kg'), p regelprijs, k korting op die regel, w: waarom je deze regel moet controleren, ri: rij op de foto.
+//   q aantal (of kilo bij e:'kg'), p regelprijs, k korting op die regel, w: waarom je deze regel moet controleren, ri: rij op de foto,
+//   m inhoud van één pak (u:'g' of 'ml'), st stuks per pak: uit de naam gehaald ('500G', '1,5L', '6X33CL', '10ST') of geleerd, anders leeg.
 (function(root){
 'use strict';
 const r2=n=>Math.round(n*100)/100;
@@ -105,6 +106,21 @@ function lev(a,b){
   return p[n];
 }
 
+// ---------- inhoud van een pak uit de tekst: gram of ml en het aantal stuks ----------
+const UF={kg:[1000,'g'],kilo:[1000,'g'],g:[1,'g'],gr:[1,'g'],gram:[1,'g'],l:[1000,'ml'],lt:[1000,'ml'],ltr:[1000,'ml'],liter:[1000,'ml'],ml:[1,'ml'],cl:[10,'ml'],dl:[100,'ml']};
+const UNIT='(kg|kilo|gram|gr|g|liter|ltr|lt|l|ml|cl|dl)(?![a-z])', NUM='(\\d+(?:\\.\\d+)?)', PRE='(?:^|[^\\d.])';
+const RX_MULTI=new RegExp(PRE+'(\\d{1,2})\\s*[x×*]\\s*'+NUM+'\\s*'+UNIT), RX_SIZE=new RegExp(PRE+NUM+'\\s*'+UNIT),
+  RX_ST=/(?:^|[^\d.])(\d{1,3})\s*-?\s*(st|stk|stuks?|pcs|pack|pak|rol|rollen|tabs|zakjes|eieren)(?![a-z])/;
+function sizeFrom(text){
+  const s=' '+String(text||'').toLowerCase().replace(/(\d)\s*,\s*(\d)/g,'$1.$2')+' ', out={};
+  let m=s.match(RX_MULTI);
+  if(m){ const f=UF[m[3]], v=Math.round(+m[1]*+m[2]*f[0]); if(+m[1]>1&&v>0&&v<=50000){ out.st=+m[1]; out.m=v; out.u=f[1]; return out } }
+  m=s.match(RX_SIZE);
+  if(m){ const f=UF[m[2]], v=Math.round(+m[1]*f[0]); if(v>=5&&v<=50000){ out.m=v; out.u=f[1] } }
+  m=s.match(RX_ST); if(m&&+m[1]>1&&+m[1]<=500) out.st=+m[1];
+  return out;
+}
+
 // ---------- de bon lezen ----------
 function parseReceipt(input,opts){
   opts=opts||{};
@@ -199,7 +215,11 @@ function parseReceipt(input,opts){
       tot=top[0][1]>1?top[0][0]:(tots.length?tots[0]:pays[0]) }
   }
   const look=typeof alias==='function'?alias:(o=>alias[nkey(o)]||alias[String(o||'').toLowerCase()]);
-  lines.forEach(x=>{const a=look(x.o); if(a) x.n=a});
+  // inhoud uit de naam op de bon; wat je zelf eerder invulde (geleerd) gaat voor
+  lines.forEach(x=>{ if(!x.e&&x.o) Object.assign(x,sizeFrom(x.o));
+    const a=look(x.o); if(!a) return; if(typeof a==='string'){ x.n=a; return }
+    if(a.n) x.n=a.n;
+    if(!x.e&&('m' in a||'st' in a)){ delete x.m; delete x.u; delete x.st; if(a.m>0&&a.u){x.m=a.m;x.u=a.u} if(a.st>0) x.st=a.st } });
   const res={s:storeOf(text),d:dateOf(text),tot,sub,cnt,vd,l:lines};
   res.chk=reconcile(res);
   // klopt alles tot op de cent, dan waren de bedragen goed gelezen: die twijfels niet meer tonen
@@ -256,6 +276,6 @@ function reconcile(b,noFix){
     cntOk:b.cnt==null?null:Math.round(b.l.filter(l=>l.p>0).reduce((a,l)=>a+(l.e?1:l.q),0))===b.cnt,fixes};
 }
 
-const api={parseReceipt,reconcile,totals,fixRow,storeOf,dateOf,cleanName,nameScore,variants};
+const api={parseReceipt,sizeFrom,reconcile,totals,fixRow,storeOf,dateOf,cleanName,nameScore,variants};
 if(typeof module!=='undefined'&&module.exports) module.exports=api; else root.BonParse=api;
 })(typeof self!=='undefined'?self:this);

@@ -107,25 +107,47 @@ assert.deepStrictEqual(li.l.map(l=>[l.n,l.q,l.p,l.e]),[['Volle melk',1,1.09,''],
   await p.click('.bn-row[data-i="4"] .bn-del'); assert.strictEqual(await p.$$eval('.bn-row',x=>x.length),4);
   await p.fill('.bn-row[data-i="2"] [data-f=k]','1,14');
   assert((await p.textContent('#bnwarn')).includes('Klopt'),'klopt nu met de bon');
+  // inhoud per pak: gram, ml en stuks; de prijs per kilo/liter/stuk rekent mee
+  await p.fill('.bn-row[data-i="2"] [data-f=g]','350');
+  assert.strictEqual(await p.textContent('.bn-row[data-i="2"] .bn-up'),'€\u00a07,57 per kg','pindakaas per kilo (met bonus)');
+  await p.fill('.bn-row[data-i="0"] [data-f=g]','1000'); await p.fill('.bn-row[data-i="0"] [data-f=ml]','1000');
+  assert.strictEqual(await p.inputValue('.bn-row[data-i="0"] [data-f=g]'),'','gram of ml, niet allebei');
+  assert.strictEqual(await p.textContent('.bn-row[data-i="0"] .bn-up'),'€\u00a01,19 per liter');
+  await p.fill('.bn-row[data-i="1"] [data-f=st]','6');
+  assert.strictEqual(await p.textContent('.bn-row[data-i="1"] .bn-up'),'€\u00a00,07 per stuk','2 trossen van 6 bananen');
+  await p.fill('.bn-row[data-i="1"] [data-f=st]','');
+  assert((await p.textContent('#bnwarn')).includes('Klopt'),'inhoud verandert de optelling niet');
   await p.screenshot({path:'/tmp/bon1.png',fullPage:true});
   await p.click('#bnsave2'); await p.waitForSelector('#bnlist .lrow');
   assert((await p.textContent('#bnlist')).includes('€\u00a05,51'));
   // tweede bon zelf invullen (Jumbo) met dezelfde pindakaas voor een andere prijs
   await p.click('#bnself'); await p.click('.bn-st button:has-text("Jumbo")'); await p.fill('#bnd','2026-11-20');
-  await p.fill('.bn-row[data-i="0"] .bn-n','Calve pindakaas'); await p.fill('.bn-row[data-i="0"] [data-f=p]','3,69');
+  await p.fill('.bn-row[data-i="0"] .bn-n','Calve pindakaas'); await p.dispatchEvent('.bn-row[data-i="0"] .bn-n','change');
+  assert.strictEqual(await p.inputValue('.bn-row[data-i="0"] [data-f=g]'),'350','inhoud van de vorige bon ingevuld');
+  await p.fill('.bn-row[data-i="0"] [data-f=p]','3,69');
   await p.click('#bnsave'); await p.waitForSelector('#bnlist .lrow >> nth=1');
   // de geleerde naam: volgende AH-bon heet de melk meteen 'Halfvolle melk'
   assert.strictEqual(await p.evaluate(t=>bon.parseReceipt(t).l[0].n,AH),'Halfvolle melk');
+  assert.deepStrictEqual(await p.evaluate(t=>{const l=bon.parseReceipt(t).l;return [l[0].m,l[0].u,l[2].m,l[2].u,l[1].st]},AH),[1000,'ml',350,'g',undefined],'inhoud geleerd bij de bonregel');
+  assert.deepStrictEqual(await p.evaluate(()=>bon._data().alias['ah halfvolle melk']),{n:'Halfvolle melk',m:1000,u:'ml',st:0});
   // producten en prijshistorie
   await p.click('#bnview button[data-v=prod]');
   const prods=await p.$$eval('#bnlist .lrow .t',x=>x.map(e=>e.firstChild.textContent));
   assert(prods.includes('Calve pindakaas')&&prods.includes('Halfvolle melk'),prods.join());
+  assert((await p.textContent('#bnlist .lrow:has-text("Halfvolle melk")')).includes('€\u00a01,19 per liter'),'prijs per liter in de lijst');
   await p.click('#bnlist .lrow:has-text("Calve pindakaas")'); await p.waitForSelector('.bp-big');
   assert.strictEqual(await p.textContent('.bp-big b >> nth=0'),'€\u00a03,74','mediaan van 3,79 en 3,69');
   assert.strictEqual(await p.textContent('.bp-big b >> nth=1'),'€\u00a02,65','laagste betaald (met bonus)');
   await p.fill('.bpv','4,99'); await p.fill('.bpp','3,49');
   assert.strictEqual(await p.textContent('.bp-v b'),'Kleine korting');
   assert(await p.isVisible('.bp-v em'),'waarschuwing van-prijs');
+  // inhoud van het pak: vergelijken per kilo, ook voor een groter pak
+  assert.strictEqual(await p.inputValue('.bpz'),'350 g');
+  assert((await p.textContent('.bp-big')).includes('€\u00a010,69 per kg'),'normale prijs per kilo');
+  assert((await p.textContent('.bp-v')).includes('€\u00a09,97 per kg'),'voor-prijs per kilo');
+  await p.fill('.bpz','700 g'); assert.strictEqual(await p.textContent('.bp-big b >> nth=0'),'€\u00a07,48','omgerekend naar 700 g');
+  assert.strictEqual(await p.textContent('.bp-v b'),'Echte aanbieding','3,49 voor 700 g is veel goedkoper');
+  await p.fill('.bpz','350 g');
   // winkelprijzen ophalen (Checkjebon)
   await p.click('.bp-cj'); await p.waitForSelector('text=In de winkels');
   const shops=await p.$$eval('.bp-srcs ul >> nth=1 >> li',x=>x.map(e=>e.textContent));
