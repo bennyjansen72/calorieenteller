@@ -109,6 +109,15 @@ const P=(o)=>({product_id:'x1',name:'Halfvolle melk',brand:'Merk',price:1.09,ori
   assert.strictEqual(meta.fields.s.mapValue.fields.jumbo.mapValue.fields.n.integerValue,'83');
   assert.deepStrictEqual(commits[2].map(w=>w.delete.split('/').pop()).sort(),['albert_heijn_1','albert_heijn_2','spar_0'],'oude stukken weg');
   assert.strictEqual(r.docs,3);
+  // de sleutel zoals hij geplakt is: slimme aanhalingstekens, spaties, base64
+  const js=JSON.stringify(sa);
+  assert.strictEqual(S.readKey('  '+js+'\n').client_email,sa.client_email);
+  assert.strictEqual(S.readKey(js.replace(/"/g,(m,i)=>i%2?'\u201C':'\u201D')).project_id,'demo-x','slimme aanhalingstekens');
+  assert.strictEqual(S.readKey(Buffer.from(js).toString('base64')).project_id,'demo-x','base64');
+  assert.throws(()=>S.readKey(js.slice(0,200)),/eindigt niet met \}/);
+  assert.throws(()=>S.readKey('calorieenteller-84699-abc.json'),/begint niet met \{/);
+  assert.throws(()=>S.readKey('{"type":"x"}'),/mist client_email/);
+  assert(!/BEGIN|PRIVATE/.test((()=>{ try{ S.readKey(js.slice(0,-3)) }catch(e){ return e.message } })()),'foutmelding toont de sleutel niet');
   // te weinig binnen (storing): niets overschrijven
   commits.length=0; const keepApi=api.splice(0); api.push(...keepApi.slice(0,50));
   await assert.rejects(S.main({argv:['node','x'],env:{FIREBASE_SA:JSON.stringify(sa)},fetch:fake,wait:0,log:()=>{}}),/Te weinig/);

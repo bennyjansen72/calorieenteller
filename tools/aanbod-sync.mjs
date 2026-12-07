@@ -79,6 +79,22 @@ export async function write(by,{sa,fetch=globalThis.fetch,log=console.log,day=to
   return {docs:docs.length,del:del.length,meta};
 }
 
+// De sleutel zoals hij in GitHub geplakt is. Vergeeft wat er bij kopiëren vaak misgaat: spaties of aanhalingstekens eromheen,
+// slimme aanhalingstekens (iPhone, Notities, Word), of de sleutel als base64. Zegt anders wat er mis is, zonder iets van de sleutel te tonen.
+export function readKey(raw){
+  let t=String(raw||'').replace(/^\uFEFF/,'').trim().replace(/^[`'"]+|[`'"]+$/g,'').trim();
+  if(!t.startsWith('{')&&/^[A-Za-z0-9+/=\s]+$/.test(t)){ try{ const d=Buffer.from(t,'base64').toString('utf8').trim(); if(d.startsWith('{')) t=d }catch(e){} }
+  t=t.replace(/[\u201C\u201D\u201E\u201F\u2033]/g,'"').replace(/[\u2018\u2019]/g,"'").replace(/\u00A0/g,' ');
+  let sa=null; try{ sa=JSON.parse(t) }catch(e){}
+  if(!sa||typeof sa!=='object'){
+    const why=!t.startsWith('{')?'hij begint niet met {':!t.endsWith('}')?'hij eindigt niet met } (niet alles gekopieerd?)':'de tekst is beschadigd';
+    throw new Error('FIREBASE_SA is geen geldige sleutel: '+why+' ('+t.length+' tekens). Plak de hele inhoud van het .json-bestand opnieuw.');
+  }
+  const miss=['client_email','private_key','project_id'].filter(k=>!sa[k]);
+  if(miss.length) throw new Error('FIREBASE_SA mist '+miss.join(', ')+'. Gebruik de sleutel van Projectinstellingen > Serviceaccounts in Firebase.');
+  return sa;
+}
+
 export async function main({argv=process.argv,env=process.env,fetch=globalThis.fetch,wait,log=console.log}={}){
   const dry=argv.includes('--dry'), day=todayNL();
   log('Aanbiedingen ophalen bij PrijsProfeet…');
@@ -90,7 +106,7 @@ export async function main({argv=process.argv,env=process.env,fetch=globalThis.f
   if(n<200) throw new Error('Te weinig aanbiedingen ('+n+'): niets weggeschreven.');
   if(dry){ log('Proefrit: niets weggeschreven.'); return {by} }
   if(!env.FIREBASE_SA) throw new Error('Het geheim FIREBASE_SA ontbreekt in GitHub (Settings > Secrets and variables > Actions).');
-  let sa; try{ sa=JSON.parse(env.FIREBASE_SA) }catch(e){ throw new Error('FIREBASE_SA is geen geldige JSON-sleutel.') }
+  const sa=readKey(env.FIREBASE_SA);
   const r=await write(by,{sa,fetch,log,day});
   return {by,...r};
 }
