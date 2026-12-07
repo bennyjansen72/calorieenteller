@@ -801,3 +801,15 @@ body.inmarkt{overflow:hidden}
 .ao-big small{display:block;color:var(--mu);font-size:14px;margin-top:6px}
 .ao-onl{display:flex;align-items:center;gap:10px;padding:14px 16px;color:var(--ac2);font-weight:600}.ao-onl .i{width:22px;height:22px;flex:none}
 .bp-note{margin:0 0 10px;font-size:15px;font-weight:600}
+/* online aanbiedingen (v4.13) */
+.ao-src{color:var(--mu);font-size:12px;text-align:center;margin:-4px 16px 14px;line-height:1.4}.ao-src a{color:var(--ac,#007aff);text-decoration:none;font-weight:600}
+.shopwrap .ao-src,#shao .ao-src{margin:-6px 4px 12px;text-align:left}
+.ao-netmsg{color:var(--mu);font-size:14px;line-height:1.4;margin:12px 16px 12px 0}
+.ao-net .btn{margin:0 16px 12px 0;width:calc(100% - 16px)}
+.ao-sic{font-size:12px;font-weight:800;color:#fff;letter-spacing:-.3px;text-transform:uppercase}
+.ao-mine{color:#b25e00;font-weight:600}@media(prefers-color-scheme:dark){.ao-mine{color:#ffb340}}
+.ao-q{padding:8px 12px}.ao-q input{width:100%;border:0;background:none;color:var(--tx);font-size:16px;padding:6px 0;outline:0}
+.ao-cat{margin:0 0 10px}.ao-cat>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;background:var(--card,#fff);border-radius:var(--r);padding:13px 16px;font-size:16px;font-weight:600}
+.ao-cat>summary::-webkit-details-marker{display:none}.ao-cat>summary small{color:var(--mu);font-weight:500}.ao-cat[open]>summary{border-radius:var(--r) var(--r) 0 0}
+.ao-cat>.card{border-radius:0 0 var(--r) var(--r);margin-top:1px}
+a.btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}

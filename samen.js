@@ -623,9 +623,24 @@ function renameSheet(){
     S.updateDoc(ref('households',st.hid,'members',st.uid),{name:n}).catch(lost); if(user) U.updateProfile(user,{displayName:n}).catch(()=>{}) };
 }
 
+// ----- supermarktaanbiedingen (aanbod.js): de GitHub Action zet ze elke ochtend in aanbod/meta en aanbod/<winkel>_<n> -----
+// Alleen voor wie ingelogd is en bij een huishouden hoort; anders geeft dit {err:'login'}.
+async function aanbodRead(ids){
+  if(!st) return {err:'login'};
+  try{
+    await withTimeout(boot());
+    if(!user||user.uid!==st.uid) return {err:'login'};
+    const m=(await withTimeout(S.getDocFromServer(ref('aanbod','meta')))).data();
+    if(!m) return {err:'leeg'};
+    const want=(typeof ids==='function'?ids(m):ids)||[], docs={};
+    await Promise.all(want.map(async id=>{ const d=(await withTimeout(S.getDocFromServer(ref('aanbod',id)),30000)).data(); if(d&&d.d) docs[id]=d.d }));
+    return {meta:m,docs};
+  }catch(e){ return {err:e&&e.code==='permission-denied'?'regels':'net'} }
+}
+
 // ----- naar buiten: shop.js stuurt wijzigingen door, nav.js opent het scherm -----
 window.samen={
-  push, open,
+  push, open, aanbodRead,
   get uid(){return st&&st.uid||''},
   get me(){return st&&(st.me||myName())||''},
   // de leden, voor de favorieten per persoon: [{uid,name}]

@@ -1,0 +1,24 @@
+# Elke ochtend de supermarktaanbiedingen ophalen en in Firebase zetten (zie tools/aanbod-sync.mjs).
+# Nodig: het geheim FIREBASE_SA (Settings > Secrets and variables > Actions). Handmatig starten kan bij Actions > Aanbiedingen > Run workflow.
+name: Aanbiedingen
+on:
+  schedule:
+    - cron: '20 6 * * *'   # 07:20 in de winter, 08:20 in de zomer (PrijsProfeet werkt rond 07:05 bij)
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: aanbiedingen
+  cancel-in-progress: false
+jobs:
+  ophalen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node tools/aanbod-sync.mjs
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
