@@ -59,7 +59,7 @@ const PROD={status:1,product:{product_name:'Pindakaas',brands:'Calvé',quantity:
   assert.deepStrictEqual(ah.l.map(l=>[l.n,l.q,l.p,l.k]),[['Ah halfvolle melk',1,1.19,0],['Ah bananen',2,.98,.2],['Calve pindakaas',1,3.79,1.14],['Komkommer',1,.89,0]]);
   const ju=await p.evaluate(t=>bon.parseReceipt(t),JUMBO);
   assert.strictEqual(ju.s,'Jumbo'); assert.strictEqual(ju.d,'2026-12-03'); assert.strictEqual(ju.tot,7.92);
-  assert.deepStrictEqual(ju.l.map(l=>[l.n,l.q,l.p,l.k]),[['Jumbo Halfvolle melk',2,1.78,0],['Kipfilet',1,4.99,1]]);
+  assert.deepStrictEqual(ju.l.map(l=>[l.n,l.q,l.p,l.k]),[['Jumbo Halfvolle melk',1,1.15,0],['Product (2 × 0,89)',2,1.78,0],['Kipfilet',1,4.99,1]]);
   const li=await p.evaluate(t=>bon.parseReceipt(t),LIDL);
   assert.strictEqual(li.s,'Lidl'); assert.strictEqual(li.d,'2026-11-28'); assert.strictEqual(li.tot,3.68);
 assert.deepStrictEqual(li.l.map(l=>[l.n,l.q,l.p,l.e]),[['Volle melk',1,1.09,''],['Bananen',.555,1.1,'kg'],['Volkoren brood',1,1.49,'']]);
@@ -80,18 +80,28 @@ assert.deepStrictEqual(li.l.map(l=>[l.n,l.q,l.p,l.e]),[['Volle melk',1,1.09,''],
   assert(await p.isVisible('#hbon')); await p.click('#hbon'); await p.waitForSelector('text=Bon scannen');
   await p.screenshot({path:'/tmp/bon0.png'});
   // bon scannen: tekstherkenning nagebootst
-  await p.evaluate(t=>{window.ocrNlText=async(f,st)=>{st&&st('Tekst lezen… 50%');return t}},AH);
+  // de fotoverwerking wordt nagebootst: de tekst gaat wel door de echte bon-ontleding, met een strookje per regel
+  await p.evaluate(t=>{window.bonScan.readReceipt=async(f,st,o)=>{st&&st('Tekst lezen… 50%');const r=BonParse.parseReceipt(t,o);const strips={};r.l.forEach(l=>strips[l.ri]='data:image/gif;base64,R0lGODlhAQABAAAAACw=');return {r,text:t,strips,image:'data:image/gif;base64,R0lGODlhAQABAAAAACw='}}},AH);
   await p.setInputFiles('#bnf2',path.join(root,'icon-180.png'));
   await p.waitForSelector('text=Bon controleren');
   assert.strictEqual(await p.$$eval('.bn-row',x=>x.length),4);
   assert.strictEqual(await p.textContent('#bnsum'),'€\u00a05,51');
   assert((await p.textContent('#bnwarn')).includes('Klopt'),'controle tegen het totaal');
+  assert((await p.textContent('#bnchk')).includes('De optelling klopt met de bon'),'controle bovenaan');
+  assert((await p.textContent('#bnchk')).includes('Subtotaal op de bon: €\u00a06,85'),'subtotaal gecontroleerd');
+  assert.strictEqual(await p.$$eval('.bn-strip',x=>x.length),4,'strookje van de bon bij elke regel');
+  assert(await p.isVisible('#bnmore'),'volgend stuk van de bon scannen');
+  assert(await p.$('.bn-raw'),'gelezen tekst te bekijken');
   assert(await p.isVisible('.bn-st button.on:has-text("Albert Heijn")'));
   assert(await p.isVisible('#bnpic'),'foto van de bon');
   // verbeteren: naam aanpassen, korting die verkeerd gelezen is weghalen, regel toevoegen en verwijderen
   await p.fill('.bn-row[data-i="0"] .bn-n','Halfvolle melk');
   await p.fill('.bn-row[data-i="2"] [data-f=k]','');
   assert((await p.textContent('#bnwarn')).includes('€\u00a01,14 meer dan de bon'),'waarschuwing bij verschil');
+  assert((await p.textContent('#bnchk')).includes('Verschil van €\u00a01,14'),'verschil bovenaan');
+  // verschil als regel toevoegen en weer weghalen
+  await p.click('#bnfix'); assert.strictEqual(await p.$$eval('.bn-row',x=>x.length),5); assert((await p.textContent('#bnwarn')).includes('Klopt'));
+  await p.click('.bn-row[data-i="4"] .bn-del');
   await p.click('#bnadd'); await p.fill('.bn-row[data-i="4"] .bn-n','Tas'); await p.fill('.bn-row[data-i="4"] [data-f=p]','0,25');
   assert.strictEqual(await p.textContent('#bnsum'),'€\u00a06,90');
   await p.click('.bn-row[data-i="4"] .bn-del'); assert.strictEqual(await p.$$eval('.bn-row',x=>x.length),4);

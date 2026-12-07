@@ -564,13 +564,21 @@ async function prepForText(file){
   if(dark>W*H*.55) for(let i=0;i<d.length;i+=4){d[i]=d[i+1]=d[i+2]=255-d[i]} // lichte letters op donker: omkeren
   x.putImageData(im,0,0); return c;
 }
+// één Nederlandse tekstherkenner voor de hele app (recepten en kassabonnen); st(tekst) toont de voortgang
+let ocrNlSt=()=>{}, ocrNlLabel='';
+async function ocrNlWorker(st,label){
+  ocrNlSt=st||(()=>{}); ocrNlLabel=label||'';
+  if(!window.Tesseract) await loadScript('ocr/tesseract.min.js');
+  if(!ocrNl) ocrNl=await Tesseract.createWorker('nld',1,{workerPath:'ocr/worker.min.js',corePath:'ocr/core',langPath:'ocr/lang',gzip:true,
+    logger:m=>{ if(/loading/.test(m.status||'')) ocrNlSt('Taaldata laden…'); else if(m.status==='recognizing text') ocrNlSt((ocrNlLabel||'Tekst lezen…')+' '+Math.round((m.progress||0)*100)+'%') }});
+  return ocrNl;
+}
 // leest Nederlandse tekst uit een foto; st(tekst) toont de voortgang
 async function ocrNlText(file,st){
   st('Foto voorbereiden…');
-  if(!window.Tesseract) await loadScript('ocr/tesseract.min.js');
-  if(!ocrNl) ocrNl=await Tesseract.createWorker('nld',1,{workerPath:'ocr/worker.min.js',corePath:'ocr/core',langPath:'ocr/lang',gzip:true,
-    logger:m=>{ if(/loading/.test(m.status||'')) st('Taaldata laden…'); else if(m.status==='recognizing text') st('Tekst lezen… '+Math.round((m.progress||0)*100)+'%') }});
-  const r=await ocrNl.recognize(await prepForText(file));
+  const wk=await ocrNlWorker(st);
+  await wk.setParameters({tessedit_pageseg_mode:'3',preserve_interword_spaces:'0',user_defined_dpi:'0'});
+  const r=await wk.recognize(await prepForText(file));
   return String(r.data.text||'').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
 }
 function scanRecipeSheet(){
