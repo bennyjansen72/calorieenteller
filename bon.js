@@ -12,8 +12,8 @@ const STORES=[['Albert Heijn',/albert\s*heijn|\bah\b|ah\.nl/],['Jumbo',/jumbo/],
 const CJ_URL='https://raw.githubusercontent.com/supermarkt/checkjebon/main/data/supermarkets.json', CJ_CACHE='cal-prijzen';
 const CJ_NAMES={ah:'Albert Heijn',jumbo:'Jumbo',lidl:'Lidl',aldi:'Aldi',plus:'Plus',dirk:'Dirk',coop:'Coop',vomar:'Vomar',hoogvliet:'Hoogvliet',dekamarkt:'DekaMarkt',deka:'DekaMarkt',spar:'Spar',jan:'Jan Linders',janlinders:'Jan Linders',poiesz:'Poiesz',picnic:'Picnic',ekoplaza:'Ekoplaza'};
 const OP_URL='https://prices.openfoodfacts.org/api/v1/prices';
-let bonnen=load('cal.bonnen',[]);      // {id,s:winkel,d:'jjjj-mm-dd',tot:bedrag op de bon,img,t,l:[{n:naam,o:gelezen tekst,q:aantal,p:regelprijs,k:korting,e:'kg'|''}]}
-let alias=load('cal.bonalias',{});     // gelezen tekst (genormaliseerd) -> jouw naam, geleerd van je verbeteringen
+let bonnen=load('cal.bonnen',[]);      // {id,s:winkel,d:'jjjj-mm-dd',tot:bedrag op de bon,img,t,l:[{n:naam,o:gelezen tekst,q:aantal,p:regelprijs,k:korting,e:'kg'|'',m:inhoud pak,u:'g'|'ml',st:stuks per pak}]}
+let alias=load('cal.bonalias',{});     // gelezen tekst (genormaliseerd) -> jouw naam, of {n:naam,m,u,st} met de inhoud die je invulde
 let view='bon', cj=null, cjBusy=null;
 const saveBon=()=>{try{save('cal.bonnen',bonnen);save('cal.bonalias',alias)}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol.')}};
 const r2=n=>Math.round(n*100)/100;
@@ -27,6 +27,44 @@ const lineSum=l=>r2((l.p||0)-(l.k||0));
 const bonSum=b=>r2(b.l.reduce((a,l)=>a+lineSum(l),0));
 const pk=n=>norm(n||'');
 
+// ---------- inhoud van een pak (gram, ml, stuks) en de prijs per kilo, liter of stuk ----------
+const hasSize=l=>l&&(l.m>0&&!!l.u||l.st>0);
+// een pak als eenheid: {per:'kg'|'l'|'st', n: hoeveel kilo, liter of stuks er in één pak zit}
+function packUnit(z){
+  if(!z) return null;
+  if(z.m>0&&(z.u==='g'||z.u==='ml')) return {per:z.u==='g'?'kg':'l',n:z.m/1000};
+  if(z.st>0) return {per:'st',n:z.st};
+  return null;
+}
+// hoeveel eenheden er in een bonregel zitten (gewogen: de kilo's)
+function lineUnit(l){
+  const q=l.q>0?l.q:1;
+  if(l.e==='kg') return {per:'kg',n:q};
+  const u=packUnit(l); return u?{per:u.per,n:u.n*q}:null;
+}
+const PER={kg:'kg',l:'liter',st:'stuk'};
+const perTxt=(v,per)=>v>0&&per?eur(v)+' per '+PER[per]:'';
+const num=n=>String(+(+n).toFixed(3)).replace('.',',');
+function sizeText(z){
+  if(!z) return '';
+  const a=z.m>0&&z.u?(z.m>=1000&&z.m%10===0?num(z.m/1000)+(z.u==='g'?' kg':' l'):num(z.m)+' '+z.u):'';
+  if(z.st>0&&a){ const per=z.m/z.st; return z.st+' x '+(z.u==='ml'&&per>=1000?num(per/1000)+' l':num(Math.round(per*10)/10)+' '+z.u) }
+  return a||(z.st>0?z.st+' st':'');
+}
+const sizeParse=t=>{ const z=BonParse.sizeFrom(t); return hasSize(z)?z:null };
+// geleerd bij deze gelezen tekst: naam en inhoud
+function learn(l){
+  if(!l.o) return; const k=pk(l.o);
+  if(hasSize(l)) alias[k]={n:l.n,m:l.m>0?l.m:0,u:l.m>0?l.u:'',st:l.st>0?l.st:0};
+  else if(k!==pk(l.n)) alias[k]=l.n;
+  else if(alias[k]&&typeof alias[k]==='object') delete alias[k];
+}
+// de inhoud die je eerder bij dit product invulde (laatste bon eerst)
+function sizeFor(name){
+  const k=pk(name); if(!k) return null;
+  const o=observations().find(x=>x.k===k&&hasSize(x)); return o?{m:o.m,u:o.u,st:o.st}:null;
+}
+
 // ---------- de tekst van een kassabon omzetten in winkel, datum, regels en totaal: zie bonparse.js ----------
 const aliasOf=o=>alias[pk(o)];
 function parseReceipt(input){ return BonParse.parseReceipt(input,{alias:aliasOf}) }
@@ -35,7 +73,9 @@ function parseReceipt(input){ return BonParse.parseReceipt(input,{alias:aliasOf}
 function observations(){
   const out=[];
   bonnen.forEach(b=>b.l.forEach(l=>{ if(!l.n||!(l.p>0)) return; const q=l.q>0?l.q:1;
-    out.push({k:pk(l.n),n:l.n,s:b.s,d:b.d,r:r2(l.p/q),paid:r2(lineSum(l)/q),off:(l.k||0)>0,e:l.e||'',bid:b.id}) }));
+    const u=lineUnit(l);
+    out.push({k:pk(l.n),n:l.n,s:b.s,d:b.d,r:r2(l.p/q),paid:r2(lineSum(l)/q),off:(l.k||0)>0,e:l.e||'',bid:b.id,
+      m:l.m||0,u:l.u||'',st:l.st||0,per:u?u.per:'',ur:u?l.p/u.n:null,upaid:u?lineSum(l)/u.n:null}) }));
   return out.sort((a,b)=>(b.d||'').localeCompare(a.d||''));
 }
 function products(){
@@ -120,30 +160,42 @@ function verdict(base,now,was,low){
 
 // ---------- blok 'Aanbieding checken', voor een product van je bonnen of uit de supermarkt-scan ----------
 // q: {name, key (eigen product), code (streepjescode), size}
+// Weet de app de inhoud van het pak (zelf ingevuld, van de bon of de streepjescode), dan vergelijkt hij per kilo, liter of stuk:
+// zo kun je ook een pak van 500 g naast een pak van 1 kg zetten.
 function priceCheck(box,q){
   const own=observations().filter(o=>q.key?o.k===q.key:score(q.name,o.n)>=.75);
   const S={own,op:null,opErr:false,cj:[]};
+  const z0=sizeParse(q.size)||own.find(hasSize)||null;
   box.innerHTML=`<div class="bp">
     <p class="bp-q">Zie je een aanbieding? Vul de prijzen van het schap in.</p>
     <div class="bp-in"><label><span>Van <small>(doorgestreept)</small></span><input class="bpv" type="text" inputmode="decimal" placeholder="—"></label><label><span>Voor</span><input class="bpp" type="text" inputmode="decimal" placeholder="—"></label></div>
+    <label class="bp-z"><span>Inhoud van dit pak</span><input class="bpz" type="text" placeholder="bijv. 500 g, 1 l of 6 st" value="${esc(z0?sizeText(z0):'')}" autocomplete="off"></label>
     <div class="bp-vd"></div><div class="bp-base"></div><div class="bp-srcs"></div></div>`;
   const $$=s=>box.querySelector(s);
   const calc=()=>{
-    const same=[...S.own.map(o=>o.r),...(S.op||[]).map(o=>o.r)], cjp=S.cj.map(p=>p.p);
+    const tz=packUnit(sizeParse($$('.bpz').value)); let conv=0;
+    // alles omrekenen naar de prijs van dit pak
+    const ownP=S.own.map(o=>{ if(tz&&o.per){ if(o.per!==tz.per||!(o.ur>0)) return null; if(Math.abs(o.ur*tz.n-o.r)>.005) conv++; return {r:o.ur*tz.n,paid:o.upaid*tz.n} } return {r:o.r,paid:o.paid} }).filter(Boolean);
+    const opP=(S.op||[]).map(o=>({r:o.r,paid:o.paid}));
+    let cjP=S.cj.map(p=>p.p);
+    if(tz){ const u=S.cj.map(p=>{const c=packUnit(sizeParse(p.z));return c&&c.per===tz.per?p.p/c.n*tz.n:null}).filter(x=>x>0); if(u.length) cjP=u }
+    const same=[...ownP.map(o=>o.r),...opP.map(o=>o.r)];
     let base=null, how='';
-    if(same.length){ base=median(same); how=[S.own.length?S.own.length+'× op je bonnen':'',S.op&&S.op.length?S.op.length+'× in Open Prices':''].filter(Boolean).join(' · ') }
-    else if(cjp.length){ base=median(cjp); how='gemiddelde van '+cjp.length+' vergelijkbare producten in de winkels' }
-    const low=Math.min(...[...S.own.map(o=>o.paid),...(S.op||[]).map(o=>o.paid),...cjp].filter(x=>x>0));
-    return {base,how,low:isFinite(low)?low:null};
+    if(same.length){ base=median(same); how=[ownP.length?ownP.length+'× op je bonnen':'',opP.length?opP.length+'× in Open Prices':''].filter(Boolean).join(' · ') }
+    else if(cjP.length){ base=median(cjP); how='gemiddelde van '+cjP.length+' vergelijkbare producten in de winkels'; if(tz) conv++ }
+    if(base&&tz&&conv) how+=' · omgerekend naar '+sizeText(sizeParse($$('.bpz').value));
+    const low=Math.min(...[...ownP.map(o=>o.paid),...opP.map(o=>o.paid),...cjP].filter(x=>x>0));
+    return {base:base!=null?r2(base):null,how,low:isFinite(low)?r2(low):null,tz};
   };
   const draw=()=>{
-    const {base,how,low}=calc(), now=money($$('.bpp').value), was=money($$('.bpv').value), v=verdict(base,now,was,low);
-    $$('.bp-vd').innerHTML=v?`<div class="bp-v ${v.c}"><b>${v.t}</b><span>${v.x}</span>${v.w?`<em>${v.w}</em>`:''}${v.l?`<span>${v.l}</span>`:''}</div>`:'';
-    $$('.bp-base').innerHTML=base?`<div class="bp-big"><div><b>${eur(base)}</b><span>normale prijs</span></div>${low?`<div><b>${eur(low)}</b><span>laagste prijs</span></div>`:''}</div><p class="bp-how">${esc(how)}</p>`
+    const {base,how,low,tz}=calc(), now=money($$('.bpp').value), was=money($$('.bpv').value), v=verdict(base,now,was,low);
+    $$('.bp-vd').innerHTML=v?`<div class="bp-v ${v.c}"><b>${v.t}</b><span>${v.x}</span>${v.w?`<em>${v.w}</em>`:''}${v.l?`<span>${v.l}</span>`:''}${tz?`<span class="bp-up">Dat is ${perTxt(now/tz.n,tz.per)}.</span>`:''}</div>`:'';
+    $$('.bp-base').innerHTML=base?`<div class="bp-big"><div><b>${eur(base)}</b><span>normale prijs${tz?'<small>'+perTxt(base/tz.n,tz.per)+'</small>':''}</span></div>${low?`<div><b>${eur(low)}</b><span>laagste prijs${tz?'<small>'+perTxt(low/tz.n,tz.per)+'</small>':''}</span></div>`:''}</div><p class="bp-how">${esc(how)}</p>`
       :`<p class="bp-how">${S.op===null&&q.code?'Prijzen opzoeken…':'Nog geen prijzen voor dit product.'}</p>`;
-    const own=S.own.slice(0,8).map(o=>`<li><span>${esc(o.s||'Winkel?')} · ${dShort(o.d)}${q.key?'':`<small>${esc(o.n)}</small>`}</span><b>${eur(o.paid)}${o.e?'<small>/kg</small>':''}${o.off?'<i>actie</i>':''}</b></li>`).join('');
+    const uSm=(v,per)=>v>0&&per?`<small>${eur(v)}/${per==='st'?'stuk':per}</small>`:'';
+    const own=S.own.slice(0,8).map(o=>`<li><span>${esc(o.s||'Winkel?')} · ${dShort(o.d)}${q.key?'':`<small>${esc(o.n)}</small>`}${hasSize(o)?`<small>${esc(sizeText(o))}</small>`:''}</span><b>${eur(o.paid)}${o.e?'<small>/kg</small>':''}${o.off?'<i>actie</i>':''}${!o.e?uSm(o.upaid,o.per):''}</b></li>`).join('');
     const op=(S.op||[]).slice(0,6).map(o=>`<li><span>${esc(o.s||'Onbekende winkel')} · ${dShort(o.d)}</span><b>${eur(o.paid)}${o.off?'<i>actie</i>':''}</b></li>`).join('');
-    const cl=S.cj.slice(0,8).map(p=>`<li><span>${esc(p.s)}<small>${esc(p.n)}${p.z?' · '+esc(p.z):''}</small></span><b>${eur(p.p)}</b></li>`).join('');
+    const cl=S.cj.slice(0,8).map(p=>{const c=packUnit(sizeParse(p.z));return `<li><span>${esc(p.s)}<small>${esc(p.n)}${p.z?' · '+esc(p.z):''}</small></span><b>${eur(p.p)}${c?uSm(p.p/c.n,c.per):''}</b></li>`}).join('');
     const info=cjInfo();
     $$('.bp-srcs').innerHTML=(own?`<h4>Jouw bonnen</h4><ul class="bp-l">${own}</ul>`:'')+(op?`<h4>Open Prices <small>zelfde streepjescode</small></h4><ul class="bp-l">${op}</ul>`:'')
       +(S.opErr?'<p class="bp-how">Open Prices is nu niet bereikbaar.</p>':'')
@@ -153,7 +205,7 @@ function priceCheck(box,q){
     const b=$$('.bp-cj'); if(b) b.onclick=async()=>{ b.disabled=true; b.textContent='Ophalen…';
       try{ await cjGet(true); S.cj=cjFind(q.name,q.size); draw() }catch(e){ console.error(e); b.disabled=false; b.textContent='Opnieuw proberen'; toast('Winkelprijzen ophalen lukt nu niet. Controleer je internet.') } };
   };
-  $$('.bpp').oninput=draw; $$('.bpv').oninput=draw;
+  $$('.bpp').oninput=draw; $$('.bpv').oninput=draw; $$('.bpz').oninput=draw;
   draw();
   cjGet(false).then(d=>{ if(d){S.cj=cjFind(q.name,q.size);draw()} }).catch(()=>{});
   if(q.code) opGet(q.code).then(x=>{S.op=x;draw()}).catch(e=>{console.warn(e);S.op=[];S.opErr=true;draw()}); else S.op=[];
@@ -200,7 +252,7 @@ function drawList(){
   if(view==='prod'){
     const ps=products();
     box.innerHTML=ps.length?`<div class="card lrows">${ps.map(p=>{const o=p.obs[0],b=median(p.obs.map(x=>x.r));
-      return `<button class="lrow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small>${p.obs.length}× gekocht · laatst ${eur(o.paid)}${o.e?'/kg':''}${o.s?' bij '+esc(o.s):''}</small></span><span class="v">${eur(b)}</span>${ic('chevR','ch')}</button>`}).join('')}</div>
+      return `<button class="lrow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small>${p.obs.length}× gekocht · laatst ${eur(o.paid)}${o.e?'/kg':''}${!o.e&&o.per?' ('+perTxt(o.upaid,o.per)+')':''}${o.s?' bij '+esc(o.s):''}</small></span><span class="v">${eur(b)}</span>${ic('chevR','ch')}</button>`}).join('')}</div>
       <p class="note">Rechts staat de normale prijs: het midden van wat je ervoor betaalde zonder korting.</p>`
       :'<div class="card emptyst"><b>Nog geen producten</b><p>Scan een bon, dan zie je hier per product wat het kostte.</p></div>';
     box.onclick=e=>{const b=e.target.closest('button[data-k]'); if(!b) return; const p=ps.find(x=>x.k===b.dataset.k); if(p) productPage({name:p.n,key:p.k})};
@@ -269,6 +321,7 @@ function edit(b,img,note,x){
   ${isNew?'':`<button class="btn del" id="bndel">Bon verwijderen</button>`}
   ${x.text?`<details class="bn-raw"><summary>Gelezen tekst bekijken</summary><pre>${esc(x.text)}</pre></details>`:''}
   <p class="note">Tip: verbeter je een naam, dan onthoudt de app dat voor de volgende bon.</p>`,{tab:'home'});
+  const unitLine=l=>{ const u=lineUnit(l); return u&&l.p>0?perTxt(lineSum(l)/u.n,u.per):'' };
   const rows=()=>{
     $('bnrows').innerHTML=b.l.map((l,i)=>`<div class="bn-row${(l.k||0)>0?' off':''}${l.w?' chk':''}${l.p<0?' neg':''}" data-i="${i}">
       ${strips[l.ri]?`<img class="bn-strip" src="${strips[l.ri]}" alt="Deze regel op de bon">`:''}
@@ -277,6 +330,10 @@ function edit(b,img,note,x){
       <label><span>Prijs</span><input data-f="p" type="text" inputmode="decimal" value="${fm(l.p)}" placeholder="0,00"></label>
       <label><span>Korting</span><input data-f="k" type="text" inputmode="decimal" value="${l.k?fm(l.k):''}" placeholder="—"></label>
       <button class="bn-del" data-del="${i}" aria-label="Regel verwijderen">${ic('trash')}</button></div>
+      ${l.e==='kg'?'':`<div class="bn-nums bn-size"><label><span>Gram</span><input data-f="g" type="text" inputmode="decimal" value="${l.u==='g'&&l.m>0?qtx(l.m):''}" placeholder="—"></label>
+      <label><span>ml</span><input data-f="ml" type="text" inputmode="decimal" value="${l.u==='ml'&&l.m>0?qtx(l.m):''}" placeholder="—"></label>
+      <label><span>Stuks per pak</span><input data-f="st" type="text" inputmode="numeric" value="${l.st>0?l.st:''}" placeholder="—"></label></div>`}
+      <small class="bn-up">${unitLine(l)}</small>
       ${l.w?`<div class="bn-w">${ic('alert')}<span>Controleer: ${esc(l.w)}</span><button data-okw="${i}">Klopt</button></div>`:''}
       ${l.o&&pk(l.o)!==pk(l.n)?`<small class="bn-o">Op de bon: ${esc(l.o)}</small>`:''}</div>`).join('');
     sums();
@@ -303,9 +360,21 @@ function edit(b,img,note,x){
   };
   rows();
   $('bnrows').oninput=e=>{ const r=e.target.closest('.bn-row'), f=e.target.dataset.f; if(!r||!f) return; const l=b.l[+r.dataset.i];
-    if(f==='n') l.n=e.target.value; else { const v=money(e.target.value); l[f]=f==='q'?(v>0?v:1):f==='k'?Math.abs(v||0):v; r.classList.toggle('off',(l.k||0)>0) }
+    const sz=f==='g'||f==='ml'||f==='st';
+    if(f==='n') l.n=e.target.value;
+    else if(sz){ const v=money(e.target.value);
+      if(f==='st'){ if(v>0) l.st=Math.round(v); else delete l.st }
+      else if(v>0){ l.m=v; l.u=f; const other=r.querySelector(`[data-f="${f==='g'?'ml':'g'}"]`); if(other) other.value='' }
+      else if(l.u===f){ delete l.m; delete l.u } }
+    else { const v=money(e.target.value); l[f]=f==='q'?(v>0?v:1):f==='k'?Math.abs(v||0):v; r.classList.toggle('off',(l.k||0)>0) }
+    const up=r.querySelector('.bn-up'); if(up) up.textContent=unitLine(l);
+    if(sz){ dirty=true; return }
     if(l.w&&f!=='n'){ delete l.w; r.classList.remove('chk'); const w=r.querySelector('.bn-w'); if(w) w.remove() }
     sums() };
+  // nieuwe naam: inhoud uit de naam of van een vorige bon invullen, als die nog leeg is
+  $('bnrows').addEventListener('change',e=>{ if(e.target.dataset.f!=='n') return; const r=e.target.closest('.bn-row'); if(!r) return; const l=b.l[+r.dataset.i];
+    if(!l||l.e==='kg'||hasSize(l)) return; const z=sizeParse(l.n)||sizeFor(l.n); if(!z) return;
+    if(z.m>0&&z.u){l.m=z.m;l.u=z.u} if(z.st>0) l.st=z.st; dirty=true; rows() });
   $('bnrows').onclick=e=>{
     const ok=e.target.closest('[data-okw]'); if(ok){ delete b.l[+ok.dataset.okw].w; dirty=true; rows(); return }
     const st=e.target.closest('.bn-strip'); if(st){ if(typeof openViewer==='function') openViewer(st.src); return }
@@ -338,8 +407,9 @@ function edit(b,img,note,x){
   $('rback').onclick=()=>{ if(!leaveGuard()) return; leaveGuard=null; drawMain({back:true}) };
   const doSave=async()=>{
     b.d=$('bnd').value||dkey(new Date()); b.tot=money($('bntot').value);
-    b.l=b.l.map(l=>{ const c={...l,n:(l.n||'').trim(),q:l.q>0?l.q:1}; delete c.w; delete c.ri; return c }).filter(l=>l.n||(l.p!=null&&l.p!==0));
-    b.l.forEach(l=>{ if(!l.n) l.n='Onbekend product'; if(l.o&&pk(l.o)!==pk(l.n)) alias[pk(l.o)]=l.n });
+    b.l=b.l.map(l=>{ const c={...l,n:(l.n||'').trim(),q:l.q>0?l.q:1}; delete c.w; delete c.ri;
+      if(!(c.m>0&&c.u)||c.e==='kg'){ delete c.m; delete c.u } if(!(c.st>0)||c.e==='kg') delete c.st; return c }).filter(l=>l.n||(l.p!=null&&l.p!==0));
+    b.l.forEach(l=>{ if(!l.n) l.n='Onbekend product'; learn(l) });
     if(!b.l.length){ toast('Voeg minstens één regel toe.'); return }
     if(!b.id){ b.id=rid(); b.t=Date.now();
       if(img&&typeof imgDB!=='undefined'&&imgDB){ try{ const id='bon-'+b.id; await imgPut([[id,img]]); b.img='idb:'+id }catch(e){} } }
@@ -364,11 +434,11 @@ function productPage(q){
   priceCheck($('bnpc'),{name:p?p.n:q.name,key:p?p.k:'',code:q.code||'',size:q.size||''});
   if(p) $('bnrenok').onclick=()=>{
     const n=$('bnren').value.trim(); if(!n||n===p.n) return;
-    bonnen.forEach(b=>b.l.forEach(l=>{ if(pk(l.n)===p.k){ if(l.o) alias[pk(l.o)]=n; l.n=n } })); saveBon();
+    bonnen.forEach(b=>b.l.forEach(l=>{ if(pk(l.n)===p.k){ l.n=n; learn(l) } })); saveBon();
     toast('Naam gewijzigd.'); productPage({name:n,key:pk(n)});
   };
 }
 
-window.bon={open,parseReceipt,verdict,priceCheck,score,sizeOf,cjParse,_data:()=>({bonnen,alias})};
+window.bon={open,parseReceipt,verdict,priceCheck,score,sizeOf,sizeText,packUnit,lineUnit,cjParse,_data:()=>({bonnen,alias})};
 if(location.hash==='#bonnen') setTimeout(open,0);
 })();
