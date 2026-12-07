@@ -4,7 +4,8 @@
 //  - Open Prices (Open Food Facts): prijzen van precies hetzelfde product, op streepjescode;
 //  - Checkjebon: de huidige prijzen van vrijwel alle Nederlandse supermarkten, op naam (één bestand, alleen als je daarom vraagt).
 // Gebruikt app.js ($, esc, norm, ic, toast, load, save, dkey, rid), nav.js (openPage, pageHead, showTab),
-// recipes.js (ocrNlText, openViewer) en fotos.js (imgPut, imgDB, IMG).
+// recipes.js (openViewer), bonparse.js (BonParse: de bon ontleden en controleren), bonscan.js (bonScan: foto rechtzetten en lezen)
+// en fotos.js (imgPut, imgDB, IMG).
 (function(){
 const STORES=[['Albert Heijn',/albert\s*heijn|\bah\b|ah\.nl/],['Jumbo',/jumbo/],['Lidl',/\blidl\b/],['Aldi',/\baldi\b/],['Plus',/\bplus\b/],['Dirk',/\bdirk\b/],
   ['Coop',/\bcoop\b/],['Vomar',/vomar/],['Hoogvliet',/hoogvliet/],['DekaMarkt',/deka\s*markt/],['Spar',/\bspar\b/],['Jan Linders',/jan\s*linders/],['Poiesz',/poiesz/],['Picnic',/picnic/],['Ekoplaza',/ekoplaza/]];
@@ -26,71 +27,9 @@ const lineSum=l=>r2((l.p||0)-(l.k||0));
 const bonSum=b=>r2(b.l.reduce((a,l)=>a+lineSum(l),0));
 const pk=n=>norm(n||'');
 
-// ---------- de tekst van een kassabon omzetten in winkel, datum, regels en totaal ----------
-const AMT=/-?\d{1,4}[.,]\d{2}(?!\d)/g;
-const SKIP=/subtot|\bbtw\b|\bpin\b|pinnen|gepind|betaal|wisselgeld|contant|kassa|terminal|transactie|bonnr|bon nr|klant|bedankt|tot ziens|www\.|\btel\b|telefoon|\bkvk\b|filiaal|openingstijd|air ?miles|spaar|zegel|punten|bespaard|bespaart|uw voordeel|je voordeel|totaal voordeel|voordeel totaal|artikelen|aantal|omschrijving|maestro|v ?pay|visa|mastercard|debit|autoris|auth\.? ?code|merchant|\bpoi\b|periode|leesmethode|kaartnr|bonuskaart|bonus box|token|\bcard\b|retour|wisselgeld|statiegeldbon/;
-const TOTAL=/^\W*(totaal|te betalen|total|te voldoen|eindtotaal)\b|\btotaal\b|te betalen/;
-const DISC=/bonus|korting|actie|voordeel|aanbieding|\d+\s*%|2e\s*halve|halve prijs|gratis|stapel|coupon|kortingsbon|prijsvoordeel/;
-function fixLine(l){
-  return l.replace(/[€]/g,' ').replace(/(\d)\s+([,.])\s*(\d{2})(?!\d)/g,'$1$2$3').replace(/(\d)([,.])\s+(\d{2})(?!\d)/g,'$1$2$3').replace(/[|]/g,' ').replace(/\s+/g,' ').trim();
-}
-function cleanName(s){
-  s=s.replace(/[*#_~=<>"“”]+/g,' ').replace(/^\W+/,'').replace(/\s+[A-D0-9]$/,'').replace(/\s+/g,' ').trim();
-  if(s&&s===s.toUpperCase()) s=s.toLowerCase();
-  return s.charAt(0).toUpperCase()+s.slice(1);
-}
-function storeOf(text){
-  const low=(text||'').toLowerCase(), head=low.split('\n').slice(0,8).join('\n');
-  for(const [n,re] of STORES) if(re.test(head)) return n;
-  for(const [n,re] of STORES) if(re.test(low)) return n;
-  return '';
-}
-function dateOf(text){
-  const re=/\b(\d{1,2})\s*[-\/.]\s*(\d{1,2})\s*[-\/.]\s*(20\d{2}|\d{2})\b/g; let m;
-  while((m=re.exec(text||''))){
-    const d=+m[1], mo=+m[2], y=m[3].length===2?2000+ +m[3]:+m[3];
-    if(d>=1&&d<=31&&mo>=1&&mo<=12&&y>=2015&&y<=2099) return y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0');
-  }
-  return '';
-}
-function parseReceipt(text){
-  const lines=[]; let total=null, prev=null, pend=null, done=false;
-  for(const raw of String(text||'').replace(/\r/g,'').split('\n')){
-    const l=fixLine(raw), low=l.toLowerCase(); if(!l) continue;
-    const as=(l.match(AMT)||[]).map(a=>Math.abs(parseFloat(a.replace(',','.')))).filter(a=>a<1000);
-    const letters=(l.match(/[a-zà-ÿ]/gi)||[]).length;
-    const neg=/-\s*\d+[.,]\d{2}(?!\d)|\d+[.,]\d{2}\s*-(?!\s*\d)/.test(l);
-    if(TOTAL.test(low)&&!/subtot/.test(low)&&!/voordeel|korting|bespaar|aantal/.test(low)){ if(as.length){total=as[as.length-1];done=true} pend=null; continue }
-    if(done) continue;
-    if(SKIP.test(low)){ pend=null; continue }
-    // gewicht: 0,512 kg x 2,99 (per kg)
-    let m=l.match(/(\d+[.,]\d{1,3})\s*kg\s*[x×*]\s*(\d+[.,]\d{2})/i);
-    if(m){ const q=+m[1].replace(',','.'), u=+m[2].replace(',','.');
-      if(pend){prev={o:pend,n:pend,q,e:'kg',p:as.length>1?as[as.length-1]:r2(q*u),k:0};lines.push(prev);pend=null}
-      else if(prev&&!prev.e&&prev.q===1){prev.q=q;prev.e='kg';if(!prev.p)prev.p=r2(q*u)}
-      continue }
-    // aantal op een eigen regel: 2 x 0,89 (soms met het regeltotaal erachter)
-    m=l.match(/^(\d{1,3})\s*[x×*]\s*(\d+[.,]\d{2})/i);
-    if(m&&letters<=3){ const q=+m[1], u=+m[2].replace(',','.'), p=as.length>1?as[as.length-1]:r2(q*u);
-      if(pend){prev={o:pend,n:pend,q,p,k:0,e:''};lines.push(prev);pend=null}
-      else if(prev){prev.q=q;prev.p=Math.max(p,prev.p||0)}
-      continue }
-    // korting: hoort bij de regel erboven
-    if((DISC.test(low)||neg)&&as.length){ const a=as[as.length-1]; if(prev&&a<=prev.p+.001) prev.k=r2((prev.k||0)+a); pend=null; continue }
-    if(letters>=2&&as.length){
-      let name=l.slice(0,l.search(/\d{1,4}[.,]\d{2}(?!\d)/)), q=1;
-      const mq=name.match(/^\s*(\d{1,2})\s*[x×]?\s+(?=[a-zà-ÿ])/i); if(mq){q=+mq[1];name=name.slice(mq[0].length)}
-      name=cleanName(name); if(name.replace(/[^a-z]/gi,'').length<2){ if(pend) name=pend; else continue }
-      const p=as[as.length-1];
-      if(as.length>1&&q===1){const u=as[0],k=p/u;if(u>0&&k>=2&&Math.abs(k-Math.round(k))<.03)q=Math.round(k)}
-      prev={o:name,n:name,q,p,k:0,e:''}; lines.push(prev); pend=null; continue;
-    }
-    if(letters>=3&&!as.length){ pend=cleanName(l); continue }
-    if(letters<2&&as.length===1&&pend){ prev={o:pend,n:pend,q:1,p:as[0],k:0,e:''}; lines.push(prev); pend=null; continue }
-  }
-  lines.forEach(x=>{const a=alias[pk(x.o)]; if(a) x.n=a});
-  return {s:storeOf(text),d:dateOf(text),tot:total,l:lines};
-}
+// ---------- de tekst van een kassabon omzetten in winkel, datum, regels en totaal: zie bonparse.js ----------
+const aliasOf=o=>alias[pk(o)];
+function parseReceipt(input){ return BonParse.parseReceipt(input,{alias:aliasOf}) }
 
 // ---------- prijzen per product, uit je eigen bonnen ----------
 function observations(){
@@ -281,61 +220,117 @@ async function shrink(file){
   const c=document.createElement('canvas'); c.width=Math.round(bmp.width*sc); c.height=Math.round(bmp.height*sc); c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
   return c.toDataURL('image/jpeg',.6);
 }
+const blankLine=()=>({n:'',o:'',q:1,p:null,k:0,e:''});
+// leest een foto; geeft {r, strips, image} of null (en zet zelf de melding)
+async function readPhoto(f,st){
+  st('Bon lezen… De eerste keer laadt de app de Nederlandse taaldata.');
+  try{
+    const o=await bonScan.readReceipt(f,st,{alias:aliasOf});
+    if(!o.r.l.length&&o.r.tot==null){ st('Ik kon geen regels met prijzen lezen. Leg de bon plat op een donkere ondergrond, in goed licht, en fotografeer recht van boven. Of typ de bon zelf in.'); return null }
+    return o;
+  }catch(e){ console.error(e); if(typeof ocrNl!=='undefined') ocrNl=null; st('Lezen is niet gelukt. De eerste keer heb je internet nodig. Probeer het opnieuw of typ de bon zelf in.'); return null }
+}
+function scanNote(r){
+  const c=r.chk||{}, n=r.l.length, base=`Ik las ${n} ${n===1?'regel':'regels'}${r.s?' van '+r.s:''}.`;
+  if(c.ok) return base+' De optelling klopt met het totaal op de bon.';
+  if(r.tot==null) return base+' Het totaal kon ik niet lezen: vul het onderaan in, dan controleer ik de optelling.';
+  return base+' De optelling klopt nog niet met de bon: kijk vooral naar de gemarkeerde regels.';
+}
 async function scan(f){
   $('bnf1').value=''; $('bnf2').value=''; if(!f) return;
   const st=t=>{const e=$('bnstat'); if(e) e.textContent=t};
-  st('Bon lezen… De eerste keer laadt de app de Nederlandse taaldata.');
-  let img=''; try{ img=await shrink(f) }catch(e){}
-  try{
-    const text=await ocrNlText(f,st), r=parseReceipt(text);
-    if(!r.l.length&&r.tot==null){ st('Ik kon geen regels met prijzen lezen. Probeer een scherpere foto, plat en recht van boven, of typ de bon zelf in.'); return }
-    edit({id:'',s:r.s,d:r.d||dkey(new Date()),tot:r.tot,l:r.l.length?r.l:[{n:'',o:'',q:1,p:null,k:0,e:''}]},img,
-      `Ik las ${r.l.length} ${r.l.length===1?'regel':'regels'}${r.s?' van '+r.s:''}. Vergelijk ze met de bon en tik op een veld om het te verbeteren.`);
-  }catch(e){ console.error(e); st('Lezen is niet gelukt. De eerste keer heb je internet nodig. Probeer het opnieuw of typ de bon zelf in.') }
+  const o=await readPhoto(f,st); if(!o) return;
+  const r=o.r;
+  edit({id:'',s:r.s,d:r.d||dkey(new Date()),tot:r.tot,l:r.l.length?r.l:[blankLine()]},o.image||await shrink(f).catch(()=>''),scanNote(r),
+    {strips:o.strips,sub:r.sub,cnt:r.cnt,vd:r.vd,text:o.text,fixes:(r.chk&&r.chk.fixes||[]).length});
 }
 
 // ---------- bon bekijken en verbeteren ----------
-function edit(b,img,note){
+// x (alleen direct na het scannen): {strips:{rij:plaatje}, sub, cnt, vd, text, fixes}
+function edit(b,img,note,x){
+  x=x||{}; const strips=x.strips||{};
   const isNew=!b.id, pic=img||(b.img&&typeof IMG!=='undefined'&&b.img.startsWith('idb:')?IMG.get(b.img.slice(4)):'')||'';
   const known=STORES.slice(0,12).map(s=>s[0]);
   openPage(`${pageHead({back:'Bonnen',title:esc(b.s||'Bon'),right:'<button class="dsave" id="bnsave">Bewaar</button>'})}
   <h1 class="ptitle">${isNew?'Bon controleren':'Bon'}</h1>
-  ${note?`<p class="pmeta">${esc(note)}</p>`:''}
+  ${note?`<p class="pmeta" id="bnnote">${esc(note)}</p>`:''}
+  <div class="card bn-chkc" id="bnchk"></div>
   ${pic?`<button class="bn-pic" id="bnpic"><img src="${pic}" alt="Foto van de bon"><span>${ic('search')}Bon vergroten</span></button>`:''}
   <div class="card bn-meta"><label>Winkel</label><div class="bn-st" id="bnst">${known.map(s=>`<button data-s="${esc(s)}" class="${b.s===s?'on':''}">${esc(s)}</button>`).join('')}</div>
     <input type="text" id="bnsx" placeholder="Andere winkel" value="${known.includes(b.s)?'':esc(b.s||'')}">
     <label>Datum</label><input type="date" id="bnd" value="${esc(b.d||'')}"></div>
   <h2 class="bn-h">Regels <small id="bncount"></small></h2>
   <div id="bnrows"></div>
-  <button class="btn sec2" id="bnadd">${ic('plus')}Regel toevoegen</button>
-  <div class="card bn-tot"><div><span>Opgeteld</span><b id="bnsum"></b></div><div><span>Totaal op de bon</span><input type="text" inputmode="decimal" id="bntot" value="${fm(b.tot)}" placeholder="—"></div><p id="bnwarn"></p></div>
+  <div class="bn-adds"><button class="btn sec2" id="bnadd">${ic('plus')}Regel toevoegen</button>
+  ${isNew&&x.text!=null?`<button class="btn sec2" id="bnmore">${ic('camera')}Volgend stuk van de bon scannen</button><input type="file" id="bnf3" accept="image/*" hidden><p class="sub" id="bnstat2"></p>`:''}</div>
+  <div class="card bn-tot" id="bntots"><div><span>Artikelen</span><b id="bnitems"></b></div><div id="bndiscr"><span>Korting en statiegeld terug</span><b id="bndisc"></b></div>
+    <div class="bn-sum"><span>Opgeteld</span><b id="bnsum"></b></div><div><span>Totaal op de bon</span><input type="text" inputmode="decimal" id="bntot" value="${fm(b.tot)}" placeholder="—"></div><p id="bnwarn"></p></div>
   <button class="btn" id="bnsave2">Bon bewaren</button>
   ${isNew?'':`<button class="btn del" id="bndel">Bon verwijderen</button>`}
+  ${x.text?`<details class="bn-raw"><summary>Gelezen tekst bekijken</summary><pre>${esc(x.text)}</pre></details>`:''}
   <p class="note">Tip: verbeter je een naam, dan onthoudt de app dat voor de volgende bon.</p>`,{tab:'home'});
   const rows=()=>{
-    $('bnrows').innerHTML=b.l.map((l,i)=>`<div class="bn-row${(l.k||0)>0?' off':''}" data-i="${i}">
+    $('bnrows').innerHTML=b.l.map((l,i)=>`<div class="bn-row${(l.k||0)>0?' off':''}${l.w?' chk':''}${l.p<0?' neg':''}" data-i="${i}">
+      ${strips[l.ri]?`<img class="bn-strip" src="${strips[l.ri]}" alt="Deze regel op de bon">`:''}
       <input class="bn-n" data-f="n" type="text" value="${esc(l.n||'')}" placeholder="Product">
       <div class="bn-nums"><label><span>${l.e==='kg'?'Kilo':'Aantal'}</span><input data-f="q" type="text" inputmode="decimal" value="${l.q!=null?qtx(l.q):''}"></label>
       <label><span>Prijs</span><input data-f="p" type="text" inputmode="decimal" value="${fm(l.p)}" placeholder="0,00"></label>
       <label><span>Korting</span><input data-f="k" type="text" inputmode="decimal" value="${l.k?fm(l.k):''}" placeholder="—"></label>
       <button class="bn-del" data-del="${i}" aria-label="Regel verwijderen">${ic('trash')}</button></div>
+      ${l.w?`<div class="bn-w">${ic('alert')}<span>Controleer: ${esc(l.w)}</span><button data-okw="${i}">Klopt</button></div>`:''}
       ${l.o&&pk(l.o)!==pk(l.n)?`<small class="bn-o">Op de bon: ${esc(l.o)}</small>`:''}</div>`).join('');
     sums();
   };
   const sums=()=>{
-    const s=bonSum(b), t=money($('bntot').value);
-    $('bnsum').textContent=eur(s); $('bncount').textContent=b.l.length?b.l.length+'':'';
-    $('bnwarn').textContent=t!=null&&Math.abs(t-s)>.009?(t>s?'Er ontbreekt '+eur(t-s)+'. Mist er een regel of een prijs?':'Opgeteld is '+eur(s-t)+' meer dan de bon. Staat er een korting niet goed?'):(t!=null&&b.l.length?'Klopt met de bon.':'');
-    $('bnwarn').className=t!=null&&Math.abs(t-s)>.009?'warn':'ok';
+    const t=money($('bntot').value), T=BonParse.totals(b), s=T.sum, flagged=b.l.filter(l=>l.w).length, diff=t!=null?r2(t-s):null, bad=diff!=null&&Math.abs(diff)>.009;
+    $('bnitems').textContent=eur(T.items); $('bndisc').textContent=T.disc+T.neg?'− '+eur(T.disc+T.neg):'–'; $('bndiscr').hidden=!(T.disc+T.neg);
+    $('bnsum').textContent=eur(s); $('bncount').textContent=(b.l.length?b.l.length+'':'')+(flagged?` · ${flagged} nalopen`:'');
+    $('bnwarn').innerHTML=bad?(diff>0?'Er ontbreekt '+eur(diff)+'. Mist er een regel of een prijs?':'Opgeteld is '+eur(-diff)+' meer dan de bon. Staat er een korting niet goed?')
+      +` <button class="lnk" id="bnfix">Verschil als regel toevoegen</button>`:(t!=null&&b.l.length?'Klopt met de bon.':'');
+    $('bnwarn').className=bad?'warn':'ok';
+    // controle bovenaan: in één oogopslag of de bon klopt
+    const sub=x.sub, subOk=sub==null?null:(Math.abs(T.items-T.neg-sub)<.009||Math.abs(T.items-sub)<.009);
+    const cntN=Math.round(b.l.filter(l=>l.p>0).reduce((a,l)=>a+(l.e?1:(l.q||1)),0)), cntOk=x.cnt==null?null:cntN===x.cnt;
+    const items=[];
+    if(t==null) items.push(['mid','Totaal op de bon nog niet ingevuld','Vul het onderaan in, dan controleer ik de optelling.']);
+    else if(!bad) items.push(['ok','De optelling klopt met de bon',eur(s)+' opgeteld, '+eur(t)+' op de bon.']);
+    else items.push(['no','Verschil van '+eur(Math.abs(diff)),'Opgeteld '+eur(s)+', op de bon '+eur(t)+'.'+(flagged?' Kijk eerst naar de '+flagged+' gemarkeerde '+(flagged===1?'regel':'regels')+'.':'')]);
+    if(sub!=null) items.push([subOk?'ok':'no','Subtotaal op de bon: '+eur(sub),subOk?'De artikelen kloppen daarmee.':'De artikelen samen zijn '+eur(T.items)+'. Een prijs of regel klopt niet.']);
+    if(x.cnt!=null&&!cntOk) items.push(['no','Op de bon staan '+x.cnt+' artikelen','Ik heb er '+cntN+' gevonden. Mist er een regel of klopt een aantal niet?']);
+    $('bnchk').innerHTML=items.map(([c,h,t2])=>`<div class="bn-ck ${c}">${ic(c==='ok'?'check':c==='no'?'alert':'info')}<div><b>${esc(h)}</b><span>${esc(t2)}</span></div></div>`).join('');
+    $('bnchk').hidden=!isNew&&!bad&&t!=null;
+    const fx=$('bnfix'); if(fx) fx.onclick=()=>{ b.l.push(diff>0?{n:'Ontbrekend artikel',o:'',q:1,p:diff,k:0,e:'',w:'zelf toegevoegd voor het verschil, geef het een naam'}:{n:'Korting',o:'',q:1,p:diff,k:0,e:''}); dirty=true; rows() };
   };
   rows();
   $('bnrows').oninput=e=>{ const r=e.target.closest('.bn-row'), f=e.target.dataset.f; if(!r||!f) return; const l=b.l[+r.dataset.i];
     if(f==='n') l.n=e.target.value; else { const v=money(e.target.value); l[f]=f==='q'?(v>0?v:1):f==='k'?Math.abs(v||0):v; r.classList.toggle('off',(l.k||0)>0) }
+    if(l.w&&f!=='n'){ delete l.w; r.classList.remove('chk'); const w=r.querySelector('.bn-w'); if(w) w.remove() }
     sums() };
-  $('bnrows').onclick=e=>{ const d=e.target.closest('[data-del]'); if(!d) return; b.l.splice(+d.dataset.del,1); dirty=true; rows() };
-  $('bnadd').onclick=()=>{ b.l.push({n:'',o:'',q:1,p:null,k:0,e:''}); rows(); const ins=$('bnrows').querySelectorAll('.bn-n'); ins[ins.length-1].focus() };
+  $('bnrows').onclick=e=>{
+    const ok=e.target.closest('[data-okw]'); if(ok){ delete b.l[+ok.dataset.okw].w; dirty=true; rows(); return }
+    const st=e.target.closest('.bn-strip'); if(st){ if(typeof openViewer==='function') openViewer(st.src); return }
+    const d=e.target.closest('[data-del]'); if(!d) return; b.l.splice(+d.dataset.del,1); dirty=true; rows() };
+  $('bnadd').onclick=()=>{ b.l.push(blankLine()); rows(); const ins=$('bnrows').querySelectorAll('.bn-n'); ins[ins.length-1].focus() };
+  // lange bon: nog een foto, de regels komen erbij
+  if($('bnmore')){ $('bnmore').onclick=()=>$('bnf3').click();
+    $('bnf3').onchange=async()=>{ const f=$('bnf3').files[0]; $('bnf3').value=''; if(!f) return;
+      const st=t=>{const e=$('bnstat2'); if(e) e.textContent=t};
+      const o=await readPhoto(f,st); if(!o) return;
+      const off=1000*(1+Object.keys(strips).reduce((a,k)=>Math.max(a,Math.floor(+k/1000)),0));
+      let add=o.r.l.map(l=>({...l,ri:l.ri==null?null:l.ri+off}));
+      Object.entries(o.strips||{}).forEach(([k,v])=>strips[+k+off]=v);
+      // overlap: regels die onderaan de vorige foto al stonden niet dubbel tellen
+      const same=(a,c)=>pk(a.o||a.n)===pk(c.o||c.n)&&Math.abs((a.p||0)-(c.p||0))<.005;
+      let ov=0; for(let k=Math.min(6,add.length,b.l.length);k>0;k--){ if(add.slice(0,k).every((l,j)=>same(l,b.l[b.l.length-k+j]))){ov=k;break} }
+      add=add.slice(ov);
+      b.l=b.l.filter(l=>l.n||l.p!=null).concat(add);
+      if(o.r.tot!=null){ b.tot=o.r.tot; $('bntot').value=fm(b.tot) }
+      if(o.r.sub!=null) x.sub=o.r.sub; if(o.r.cnt!=null) x.cnt=o.r.cnt;
+      if(!b.s&&o.r.s) b.s=o.r.s; x.text=(x.text||'')+'\n\n— volgende foto —\n'+o.text;
+      const pre=document.querySelector('.bn-raw pre'); if(pre) pre.textContent=x.text;
+      dirty=true; st(`${add.length} ${add.length===1?'regel':'regels'} toegevoegd${ov?' ('+ov+' dubbel overgeslagen)':''}.`); rows() } }
   $('bntot').oninput=sums;
-  $('bnst').onclick=e=>{ const x=e.target.closest('button[data-s]'); if(!x) return; b.s=x.dataset.s; $('bnsx').value=''; $('bnst').querySelectorAll('button').forEach(y=>y.classList.toggle('on',y===x)) };
+  $('bnst').onclick=e=>{ const y=e.target.closest('button[data-s]'); if(!y) return; b.s=y.dataset.s; $('bnsx').value=''; $('bnst').querySelectorAll('button').forEach(z=>z.classList.toggle('on',z===y)) };
   $('bnsx').oninput=()=>{ b.s=$('bnsx').value.trim(); $('bnst').querySelectorAll('button').forEach(y=>y.classList.toggle('on',y.dataset.s===b.s)) };
   if(pic) $('bnpic').onclick=()=>{ if(typeof openViewer==='function') openViewer(pic) };
   let dirty=false; ['bnrows','bntot','bnsx','bnd'].forEach(id=>$(id).addEventListener('input',()=>dirty=true)); $('bnst').addEventListener('click',()=>dirty=true); $('bnadd').addEventListener('click',()=>dirty=true);
@@ -343,16 +338,16 @@ function edit(b,img,note){
   $('rback').onclick=()=>{ if(!leaveGuard()) return; leaveGuard=null; drawMain({back:true}) };
   const doSave=async()=>{
     b.d=$('bnd').value||dkey(new Date()); b.tot=money($('bntot').value);
-    b.l=b.l.map(l=>({...l,n:(l.n||'').trim(),q:l.q>0?l.q:1})).filter(l=>l.n||l.p>0);
+    b.l=b.l.map(l=>{ const c={...l,n:(l.n||'').trim(),q:l.q>0?l.q:1}; delete c.w; delete c.ri; return c }).filter(l=>l.n||(l.p!=null&&l.p!==0));
     b.l.forEach(l=>{ if(!l.n) l.n='Onbekend product'; if(l.o&&pk(l.o)!==pk(l.n)) alias[pk(l.o)]=l.n });
     if(!b.l.length){ toast('Voeg minstens één regel toe.'); return }
     if(!b.id){ b.id=rid(); b.t=Date.now();
       if(img&&typeof imgDB!=='undefined'&&imgDB){ try{ const id='bon-'+b.id; await imgPut([[id,img]]); b.img='idb:'+id }catch(e){} } }
-    const i=bonnen.findIndex(x=>x.id===b.id); if(i>=0) bonnen[i]=b; else bonnen.push(b);
+    const i=bonnen.findIndex(y=>y.id===b.id); if(i>=0) bonnen[i]=b; else bonnen.push(b);
     saveBon(); leaveGuard=null; toast('Bon bewaard: '+b.l.length+(b.l.length===1?' product':' producten')+'.'); view='bon'; drawMain({back:true});
   };
   $('bnsave').onclick=doSave; $('bnsave2').onclick=doSave;
-  if(!isNew) $('bndel').onclick=()=>{ if(!confirm('Deze bon verwijderen?')) return; bonnen=bonnen.filter(x=>x.id!==b.id);
+  if(!isNew) $('bndel').onclick=()=>{ if(!confirm('Deze bon verwijderen?')) return; bonnen=bonnen.filter(y=>y.id!==b.id);
     if(b.img&&b.img.startsWith('idb:')&&typeof imgDel==='function') imgDel([b.img.slice(4)]).catch(()=>{});
     saveBon(); leaveGuard=null; toast('Bon verwijderd.'); drawMain({back:true}) };
 }

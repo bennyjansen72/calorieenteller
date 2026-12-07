@@ -1,4 +1,4 @@
-const C='cal-v28',FBC='firebase-13.4.0',F=['./','./index.html','./style.css','./app.js','./recipes.js','./shop.js','./nav.js','./markt.js','./bon.js','./fotos.js','./samen.js','./foods.js','./foods2.js','./macros.js','./manifest.webmanifest','./icon-180.png','./icon-512.png'];
+const C='cal-v29',FBC='firebase-13.4.0',F=['./','./index.html','./style.css','./app.js','./recipes.js','./shop.js','./nav.js','./markt.js','./bonparse.js','./bonscan.js','./bon.js','./fotos.js','./samen.js','./foods.js','./foods2.js','./macros.js','./manifest.webmanifest','./icon-180.png','./icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)));self.skipWaiting()});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C&&x!==FBC&&x!=='cal-prijzen').map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
