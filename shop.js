@@ -131,6 +131,8 @@ function listBody(){
     $('shprog').hidden=!done.length||!todo.length; $('shprog').firstElementChild.style.width=(shop.length?done.length/shop.length*100:0)+'%';
     // aanbiedingen voor wat op je lijst staat (aanbod.js)
     if(window.aanbod){ $('shao').innerHTML=aanbod.banner(todo); if($('aoban')) $('aoban').onclick=()=>aanbod.open({from:'shop'}) }
+    // waar is je lijst het goedkoopst (prijsvergelijk.js)
+    if(window.prijs){ $('shao').insertAdjacentHTML('beforeend',prijs.entry(todo.length)); if($('pvent')) $('pvent').onclick=()=>prijs.open() }
     // suggesties: wat je vaak haalt en nu niet op de lijst staat
     const onList=new Set(todo.map(i=>norm(i.name)));
     const sug=Object.entries(shopHist).filter(([k,h])=>!onList.has(k)&&h.n>=1).sort((a,b)=>b[1].n-a[1].n||b[1].t-a[1].t).slice(0,10).map(x=>x[1].name);
