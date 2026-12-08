@@ -101,6 +101,45 @@ function sizeOf(s){
 }
 const sameSize=(a,b)=>a&&b&&a.u===b.u&&Math.abs(a.v-b.v)<=Math.max(2,a.v*.03);
 
+// ---------- gekochte producten per supermarkt: prijs per kilo, liter of stuk ----------
+// Producten worden samengevoegd op hun woorden zonder winkelmerk en inhoud ('AH Halfvolle melk' en 'Jumbo halfvolle melk 1 l' horen bij elkaar).
+// Alleen precies dezelfde woorden: 'kip' en 'kip met rijst' blijven apart (geen samengestelde producten naast het product zelf).
+// Per winkel staat de laatst betaalde normale prijs (zonder korting); weet de app de inhoud niet, dan is het de prijs per stuk zoals verkocht.
+const SKIP=/^(onbekend product|ontbrekend artikel|korting|statiegeld|emballage|zegels?|spaarzegels?|tas|draagtas|plastic tas)$/;
+const STORE_W=new Set(['ah','albert','heijn','jumbo','lidl','aldi','plus','dirk','coop','vomar','hoogvliet','deka','dekamarkt','spar','poiesz','picnic','ekoplaza']);
+const groupKey=n=>{ const t=[...new Set(toks(n).filter(w=>!STORE_W.has(w)))].sort(); return t.length?t.join(' '):pk(n) };
+const cleanName=n=>{ const w=String(n||'').trim().split(/\s+/); while(w.length>1&&STORE_W.has(norm(w[0]))) w.shift(); const t=w.join(' '); return t.charAt(0).toUpperCase()+t.slice(1) };
+function storeTable(){
+  const g=new Map(), cnt={};
+  observations().forEach(o=>{ if(SKIP.test(o.k)) return; const s=o.s||'Onbekende winkel', k=groupKey(o.n);
+    if(!g.has(k)) g.set(k,{k,n:cleanName(o.n),key:o.k,c:{}});
+    const row=g.get(k); if(row.c[s]) { row.c[s].x++; return }   // observations staan op datum, nieuwste eerst
+    const per=o.per||'st', v=o.per?o.ur:o.r, paid=o.per?o.upaid:o.paid;
+    row.c[s]={v:r2(v),paid:r2(paid),off:o.off,per,known:!!o.per,d:o.d,n:o.n,x:1}; cnt[s]=(cnt[s]||0)+1 });
+  const stores=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||a.localeCompare(b));
+  const rows=[...g.values()].sort((a,b)=>a.n.localeCompare(b.n,'nl'));
+  rows.forEach(r=>{ const cs=Object.values(r.c); r.n2=cs.length;
+    // goedkoopste alleen markeren bij dezelfde eenheid in minstens twee winkels
+    ['kg','l','st'].forEach(per=>{ const same=cs.filter(c=>c.per===per&&c.v>0); if(same.length<2) return; const lo=Math.min(...same.map(c=>c.v));
+      if(same.some(c=>c.v>lo+.004)) same.forEach(c=>{ if(c.v<=lo+.004) c.best=true }) }) });
+  return {stores,rows};
+}
+const PER_S={kg:'kg',l:'l',st:'st'};
+function storeCsv(){
+  const {stores,rows}=storeTable(), q=v=>/[;"\n]/.test(v)?'"'+String(v).replace(/"/g,'""')+'"':v;
+  const head=['Product',...stores.map(s=>s+' (prijs)'),...stores.map(s=>s+' (per)'),'Goedkoopst'];
+  const lines=rows.map(r=>{ const best=stores.filter(s=>r.c[s]&&r.c[s].best);
+    return [r.n,...stores.map(s=>r.c[s]?fm(r.c[s].v):''),...stores.map(s=>r.c[s]?PER[r.c[s].per]+(r.c[s].known?'':' (inhoud onbekend)'):''),best.join(' / ')].map(q).join(';') });
+  return [head.map(q).join(';'),...lines].join('\n');
+}
+async function shareCsv(){
+  const csv=storeCsv(), name='gekochte-producten-'+dkey(new Date())+'.csv';
+  try{ const file=new File(['\ufeff'+csv],name,{type:'text/csv'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:'Gekochte producten'}); return } }catch(e){ if(e.name==='AbortError') return }
+  try{ await navigator.clipboard.writeText(csv); toast('Lijst gekopieerd. Plak hem in Numbers, Excel of een bericht.') }catch(e){ toast('Delen lukt hier niet.') }
+}
+const SHORT={'Albert Heijn':'AH','Jan Linders':'J. Linders','DekaMarkt':'Deka','Onbekende winkel':'?'};
+
 // ---------- Checkjebon: de prijzen van de supermarkten, één bestand voor alles ----------
 async function cjCache(){ try{ return await caches.open(CJ_CACHE) }catch(e){ return null } }
 function cjParse(j){
@@ -241,7 +280,7 @@ function drawMain(o={}){
   ${window.aanbod?`<div class="card lrows"><button class="lrow" id="bnao"><span class="lic" style="--c:#ff9500">${ic('tag')}</span><span class="t">Aanbiedingen<small>${esc(aanbod.summary())}</small></span>${ic('chevR','ch')}</button></div>`:''}
   <div class="card bn-chk"><b>${ic('tag')}Aanbieding checken</b><div class="mk-r"><input type="search" id="bnq" placeholder="Welk product? bijv. halfvolle melk" enterkeyhint="search" autocomplete="off"></div><div id="bnqr"></div>
     <button class="lnk" id="bnmkt">${ic('barcode')}Of scan de streepjescode</button></div>
-  <div class="segc" id="bnview"><button data-v="bon" class="${view==='bon'?'on':''}">Bonnen<span>${bonnen.length?' '+bonnen.length:''}</span></button><button data-v="prod" class="${view==='prod'?'on':''}">Producten<span>${ps.length?' '+ps.length:''}</span></button></div>
+  <div class="segc" id="bnview"><button data-v="bon" class="${view==='bon'?'on':''}">Bonnen<span>${bonnen.length?' '+bonnen.length:''}</span></button><button data-v="prod" class="${view==='prod'?'on':''}">Producten<span>${ps.length?' '+ps.length:''}</span></button><button data-v="win" class="${view==='win'?'on':''}">Per winkel</button></div>
   <div id="bnlist"></div>
   <p class="note">${bonnen.length?'Samen '+eur(spent)+' op '+bonnen.length+(bonnen.length===1?' bon':' bonnen')+'. ':''}Bonnen en prijzen blijven op je telefoon.<br>
   Winkelprijzen: ${info?'Checkjebon, '+info.s+' winkels, bijgewerkt '+new Date(info.t).toLocaleDateString('nl-NL',{day:'numeric',month:'long'})+'. ':'nog niet opgehaald. '}<button class="lnk" id="bncj">${info?'Bijwerken':'Ophalen'}</button></p>`,{tab:'home',keep:o.keep,back:o.back});
@@ -268,6 +307,21 @@ function suggest(){
 }
 function drawList(){
   const box=$('bnlist'); if(!box) return;
+  if(view==='win'){
+    const {stores,rows}=storeTable();
+    if(!rows.length){ box.innerHTML='<div class="card emptyst"><b>Nog geen producten</b><p>Scan een bon, dan zie je hier per supermarkt wat je producten per kilo, liter of stuk kosten.</p></div>'; box.onclick=null; return }
+    const multi=rows.filter(r=>r.n2>1).length;
+    box.innerHTML=`<div class="card gk-card"><div class="gk-top"><b>Gekochte producten</b><span>${rows.length} ${rows.length===1?'product':'producten'} · ${stores.length} ${stores.length===1?'winkel':'winkels'}${multi?' · '+multi+' in meer winkels':''}</span>
+      <button class="btn sec2 gk-share" id="gkcsv">${ic('share')}Deel als lijst (CSV)</button></div>
+      <div class="gk-wrap"><table class="gk"><thead><tr><th>Product</th>${stores.map(s=>`<th><span class="gk-dot" style="--c:${colorOf(s)}"></span>${esc(SHORT[s]||s)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(r=>`<tr data-k="${esc(r.key)}"><th>${esc(r.n)}</th>${stores.map(s=>{const c=r.c[s]; if(!c) return '<td class="gk-no">–</td>';
+        return `<td class="${c.best?'best':''}${c.known?'':' unk'}"><b>${eur(c.v)}</b><small>per ${PER[c.per]}${c.known?'':'*'}</small>${c.off&&c.paid<c.v-.004?`<i>actie ${eur(c.paid)}</i>`:''}<em>${dShort(c.d)}</em></td>`}).join('')}</tr>`).join('')}</tbody></table></div></div>
+      <p class="note">Per winkel de laatst betaalde normale prijs, zonder korting. Groen is het goedkoopst. *&nbsp;Inhoud onbekend: prijs per stuk zoals verkocht. Vul bij de bon gram, ml of stuks per pak in voor de prijs per kilo, liter of stuk.<br>
+      Staat hetzelfde product er twee keer? Tik erop en geef het dezelfde naam.</p>`;
+    $('gkcsv').onclick=shareCsv;
+    box.onclick=e=>{const t=e.target.closest('tr[data-k]'); if(!t) return; const p=products().find(x=>x.k===t.dataset.k); if(p) productPage({name:p.n,key:p.k})};
+    return;
+  }
   if(view==='prod'){
     const ps=products();
     box.innerHTML=ps.length?`<div class="card lrows">${ps.map(p=>{const o=p.obs[0],b=median(p.obs.map(x=>x.r));
@@ -458,7 +512,7 @@ function productPage(q){
   };
 }
 
-window.bon={open,parseReceipt,verdict,priceCheck,score,sizeOf,sizeText,sizeParse,packUnit,lineUnit,cjParse,refPrice,
+window.bon={open,storeTable,storeCsv,parseReceipt,verdict,priceCheck,score,sizeOf,sizeText,sizeParse,packUnit,lineUnit,cjParse,refPrice,
   cjLoad:()=>cjGet(false),cjFetch:()=>cjGet(true),cjFind:(q,z)=>cjFind(q,z),cjReady:()=>!!cj,cjInfo,
   names:()=>products().map(p=>p.n),aliasOf:o=>alias[pk(o)],_data:()=>({bonnen,alias})};
 if(location.hash==='#bonnen') setTimeout(open,0);

@@ -844,3 +844,22 @@ a.btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decora
 .pv-o{display:flex;gap:10px;align-items:center;width:100%;border:0;border-top:1px solid var(--ln);background:none;color:var(--tx);padding:10px 12px;text-align:left;font-size:15px}
 .pv-o:first-child{border-top:0}.pv-o .t{flex:1;min-width:0}.pv-o small{display:block;color:#c76a00;font-size:12.5px}.pv-o b{white-space:nowrap;font-variant-numeric:tabular-nums}
 .pv-o.on{background:rgba(0,122,255,.1)}
+/* ----- gekochte producten per supermarkt ----- */
+.gk-card{padding:0;overflow:hidden}
+.gk-top{padding:14px 16px 12px;display:flex;flex-direction:column;gap:2px}
+.gk-top>b{font-size:17px}.gk-top>span{color:var(--mu);font-size:13px}
+.gk-share{margin-top:10px;display:inline-flex;align-items:center;justify-content:center;gap:6px}.gk-share .i{width:18px;height:18px}
+.gk-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-top:1px solid var(--ln)}
+.gk{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
+.gk th,.gk td{padding:9px 10px;border-bottom:1px solid var(--ln);text-align:right;vertical-align:top;white-space:nowrap}
+.gk thead th{font-size:12px;font-weight:600;color:var(--mu);text-transform:uppercase;letter-spacing:.02em;background:var(--card);position:sticky;top:0}
+.gk th:first-child{position:sticky;left:0;z-index:1;background:var(--card);text-align:left;white-space:normal;min-width:118px;max-width:150px;font-weight:600;box-shadow:1px 0 0 var(--ln)}
+.gk thead th:first-child{z-index:2}
+.gk tbody tr{cursor:pointer}.gk tbody tr:last-child>*{border-bottom:0}
+.gk td b{display:block;font-weight:600;font-variant-numeric:tabular-nums}
+.gk td small,.gk td em,.gk td i{display:block;font-size:11px;color:var(--mu);font-style:normal}
+.gk td i{color:var(--m)}
+.gk td.best{background:var(--acs)}.gk td.best b{color:var(--ac2)}
+.gk td.unk b{font-weight:500}
+.gk td.gk-no{color:var(--mu)}
+.gk-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:5px;vertical-align:1px}
