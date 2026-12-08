@@ -1,4 +1,4 @@
-const APP_VERSION='4.15.0';
+const APP_VERSION='4.16.0';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -55,6 +55,8 @@ let meals=load('cal.meals',{});
 let lastAmt=load('cal.last',{});
 let steps=load('cal.steps',{});
 let weights=load('cal.weights',{});
+let wtimes=load('cal.wtimes',{}); // tijdstip per weegdag {datum:'HH:MM'}
+function setWeight(v){const n=new Date(),k=dkey(n);weights[k]=v;wtimes[k]=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');save('cal.weights',weights);save('cal.wtimes',wtimes)}
 let custom=load('cal.custom',[]);   // {alias,kcal,sc}
 let day=new Date();
 const SC={g:'Goede keuze',m:'Met mate',s:'Minder goed'};
@@ -852,7 +854,7 @@ function profileSheet(){
   <p style="margin:-6px 4px 14px;font-size:12px">De ring op Vandaag laat zien hoeveel je nog kunt eten tot dit doel. Zonder doel rekent hij met je verbruik: rust, sport en stappen.</p>
   <button class="btn" id="pok">Opslaan</button>`);
   $('psx').onclick=e=>{const b=e.target.closest('button');if(!b)return;sx=b.dataset.s;[...$('psx').children].forEach(x=>x.classList.toggle('sel',x===b))};
-  $('pok').onclick=()=>{const w=parseFloat($('pw').value.replace(',','.'))||null;prof={w,h:parseFloat($('ph').value)||null,a:parseInt($('pa').value)||null,s:sx,bm:parseInt($('pbm').value)||null,goal:parseInt($('pgoal').value)||null};save('cal.prof',prof);if(w){weights[dkey(new Date())]=w;save('cal.weights',weights)}render();closeSheet()};
+  $('pok').onclick=()=>{const w=parseFloat($('pw').value.replace(',','.'))||null;prof={w,h:parseFloat($('ph').value)||null,a:parseInt($('pa').value)||null,s:sx,bm:parseInt($('pbm').value)||null,goal:parseInt($('pgoal').value)||null};save('cal.prof',prof);if(w)setWeight(w);render();closeSheet()};
 }
 $('rest').onclick=profileSheet;
 
@@ -879,14 +881,36 @@ function weekSheet(){
   <span>Gemiddeld ${sumDiff<=0?'tekort':'overschot'} per dag</span><b>${n?Math.abs(Math.round(sumDiff/n)).toLocaleString('nl-NL'):'–'} kcal</b>
   <span>Sportsessies</span><b>${sportN} (${sportMin} min)</b></div>
   ${n>=3?`<p class="sub">Alleen ter indicatie: een tekort van ongeveer 7.700 kcal komt neer op zo'n 1 kg lichaamsvet. Dit is een grove regel.</p>`:''}
-  <h2 style="margin:16px 0 6px">Gewicht</h2>${spark}
+  <h2 style="margin:16px 0 6px">Gewicht</h2>${spark}<div id="wtl">${weighTimeline(false)}</div>
   <div class="grid" style="margin-top:8px"><div><input type="number" id="wkg" inputmode="decimal" placeholder="kg vandaag"></div><div><button class="btn" id="wkok" style="height:52px;margin:0">Opslaan</button></div></div>`);
-  $('wkok').onclick=()=>{const v=parseFloat($('wkg').value.replace(',','.'));if(!v)return;weights[dkey(new Date())]=v;prof.w=v;save('cal.weights',weights);save('cal.prof',prof);closeSheet();render();setTimeout(weekSheet,200)};
+  $('wkok').onclick=()=>{const v=parseFloat($('wkg').value.replace(',','.'));if(!v)return;setWeight(v);prof.w=v;save('cal.prof',prof);closeSheet();render();setTimeout(weekSheet,200)};
+  wtlBind();
+}
+// tijdlijn van de weegmomenten: nieuwste boven, met verschil t.o.v. de vorige meting
+function weighTimeline(all){
+  const ks=Object.keys(weights).filter(k=>weights[k]).sort().reverse();
+  if(!ks.length)return '<p class="sub" style="margin:8px 0 0">Nog geen weegmomenten. Vul hieronder je gewicht in.</p>';
+  const kg=v=>(+v).toFixed(1).replace('.',','), show=all?ks:ks.slice(0,8), today=dkey(new Date());
+  const rows=show.map((k,i)=>{const v=weights[k],pk=ks[ks.indexOf(k)+1],pv=pk?weights[pk]:null,d=pv==null?null:Math.round((v-pv)*10)/10;
+    const dt=new Date(k+'T12:00'),lab=k===today?'Vandaag':dt.toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short',...(dt.getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{})});
+    const gap=pk?Math.round((dt-new Date(pk+'T12:00'))/864e5):0;
+    const dc=d==null?'':d<0?'dn':d>0?'up':'eq', dtx=d==null?'eerste meting':(d>0?'+':d<0?'−':'±')+kg(Math.abs(d))+' kg';
+    return `<div class="wtr${i===0?' last':''}" data-k="${k}"><i class="wdot"></i><div class="t"><b>${lab}</b><span>${[wtimes[k]?wtimes[k]+' uur':'',gap>1?gap+' dagen na de vorige':''].filter(Boolean).join(' · ')||'&nbsp;'}</span></div><div class="wv"><b>${kg(v)} <small>kg</small></b><span class="${dc}">${dtx}</span></div></div>`}).join('');
+  return `<div class="wtl">${rows}</div>${ks.length>show.length?`<button class="linkbtn" id="wtall">Toon alle ${ks.length} weegmomenten</button>`:''}<p class="sub" style="margin:4px 0 0;font-size:12px">Tik op een weegmoment om het te verwijderen.</p>`;
+}
+function wtlBind(all){
+  const box=$('wtl');if(!box)return;
+  const a=$('wtall');if(a)a.onclick=()=>{box.innerHTML=weighTimeline(true);wtlBind(true)};
+  box.querySelectorAll('.wtr').forEach(r=>r.onclick=()=>{const k=r.dataset.k,lab=r.querySelector('b').textContent;
+    if(!confirm('Weegmoment van '+lab.toLowerCase()+' ('+String(weights[k]).replace('.',',')+' kg) verwijderen?'))return;
+    delete weights[k];delete wtimes[k];save('cal.weights',weights);save('cal.wtimes',wtimes);
+    const ks=Object.keys(weights).sort();if(ks.length)prof.w=weights[ks[ks.length-1]],save('cal.prof',prof);
+    closeSheet();render();setTimeout(weekSheet,200)});
 }
 $('weekbtn').onclick=weekSheet;
 
 // ---------- menu, back-up, maaltijden, diagnose ----------
-const KEYS=['entries','custom','workouts','plans','codes','prof','meals','last','steps','weights','recipes','shop','stash','aisle','shophist','bonnen','bonalias','aanbod','aanbodalias','aanbodwinkel'];
+const KEYS=['entries','custom','workouts','plans','codes','prof','meals','last','steps','weights','wtimes','recipes','shop','stash','aisle','shophist','bonnen','bonalias','aanbod','aanbodalias','aanbodwinkel'];
 async function exportData(){
   const data={app:'calorieenteller',version:APP_VERSION,at:new Date().toISOString()};
   KEYS.forEach(k=>data[k]=load('cal.'+k,null));
