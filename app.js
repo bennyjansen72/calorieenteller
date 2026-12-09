@@ -1,4 +1,4 @@
-const APP_VERSION='4.19.0';
+const APP_VERSION='4.20.0';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -553,6 +553,61 @@ function barcodeSheet(code,p){
     addItems([{name,kcal:Math.round(k*g/100),sc,cat:'eigen',amt:g+' g',m:(p.p100!=null&&p.c100!=null&&p.f100!=null)?{p:+(p.p100*g/100).toFixed(1),c:+(p.c100*g/100).toFixed(1),f:+(p.f100*g/100).toFixed(1)}:null}]); closeSheet();
   };
 }
+// ---------- uit Producten: wat je kocht (kassabon) of scande (supermarkt-scan) ----------
+// keuzelijst met zoeken; daarna hoeveelheid kiezen zoals bij Aanpassen, kcal en macro's rekenen mee
+const prodCat=()=>window.bon&&bon.catalog?bon.catalog():[];
+const prodRank=(n,q)=>{n=norm(n);return !q?0:n.startsWith(q)?0:n.split(' ').some(w=>w.startsWith(q))?1:n.includes(q)?2:9};
+function prodScore(v){ if(!v)return 'm'; if((v.sug>=15)||(v.sat>=5)||(v.kcal>=450&&!(v.prot>=20)))return 's'; if((v.fib>=3||v.prot>=10)&&v.kcal<300&&!(v.sug>=10))return 'g'; return 'm' }
+function productsSheet(q0){
+  openSheet(`<h3 style="text-transform:none">Producten</h3><p>Wat je kocht of scande. Kies een product en zeg hoeveel.</p>
+  <div class="psearch">${ic('search')}<input type="text" id="pq" value="${esc(q0||'')}" placeholder="Zoek in je producten" autocomplete="off" autocapitalize="off"></div>
+  <div id="pres"></div>`);
+  let list=[];
+  const draw=()=>{
+    const q=norm($('pq').value), all=prodCat();
+    list=all.filter(p=>prodRank(p.n,q)<9).sort((a,b)=>prodRank(a.n,q)-prodRank(b.n,q)||(!!b.x-!!a.x));
+    $('pres').innerHTML=!all.length?`<div class="pempty"><b>Nog geen producten</b><p class="sub">Scan een kassabon, of voeg in de Supermarkt-scan een product toe aan Producten. Dan kun je het hier kiezen.</p></div>`
+      :!list.length?`<p class="sub" style="margin-top:12px">Niets gevonden in je producten. Typ het in de balk onderin, dan zoek ik het in de ingebouwde lijst.</p>`
+      :list.slice(0,60).map((p,i)=>`<div class="mealrow prow" data-i="${i}"><div class="t"><b>${esc(p.n)}</b><span>${p.bought?p.bought+'× gekocht'+(p.s?' · '+esc(p.s):''):'Gescand'}</span></div><span class="k">${p.x&&p.x.v.kcal!=null?(p.x.est?'± ':'')+Math.round(p.x.v.kcal)+' <small>kcal/100</small>':'<small>kcal onbekend</small>'}</span></div>`).join('');
+  };
+  $('pq').oninput=draw; draw();
+  $('pres').onclick=ev=>{const r=ev.target.closest('.prow');if(r)prodSheet(list[+r.dataset.i],()=>productsSheet($('pq')?$('pq').value:''))};
+}
+function prodSheet(p,back){
+  const x=p.x, known=!!(x&&x.v&&x.v.kcal!=null), u=p.liq?'ml':'g';
+  const base=Math.round(lastAmt[p.n]||(x&&x.serving)||100), chips=[[.5,'½'],[1,'1×'],[1.5,'1½'],[2,'2×']];
+  let v=base, sc=prodScore(known?x.v:null);
+  openSheet(`<h3 style="text-transform:none">${esc(p.n)}</h3>
+  <p>${known?(x.est?'± ':'')+Math.round(x.v.kcal)+' kcal per 100 '+u+'. '+esc(x.src)+'.':'De calorieën van dit product ken ik nog niet. Vul ze in van het etiket, dan bewaar ik ze bij Producten.'}</p>
+  ${known?'':`<label>Calorieën per 100 ${u}</label><input type="number" id="pk100" inputmode="decimal">`}
+  <label>Hoeveel heb je gehad?</label>
+  <div class="step qstep"><button id="pmin" aria-label="Minder">−</button><span class="qv"><input type="text" id="pqv" inputmode="decimal" value="${v}" aria-label="Hoeveelheid"><b>${u}</b></span><button id="pplus" aria-label="Meer">+</button></div>
+  <div class="seg qchips" id="pqc">${chips.map(([f,l])=>`<button data-f="${f}">${l}</button>`).join('')}</div>
+  <p class="sub" style="margin:-2px 0 4px;font-size:13px">${x&&x.serving?'1× = een portie van '+Math.round(x.serving)+' '+u:lastAmt[p.n]?'1× = wat je de vorige keer had':'1× = 100 '+u}</p>
+  <p class="big" id="pres2" style="margin:10px 0 2px"></p><p class="sub" id="pmac" style="margin:0 0 12px;font-size:13px"></p>
+  <div class="seg" id="psc"><button data-s="g">Goed</button><button data-s="m">Met mate</button><button data-s="s">Minder goed</button></div>
+  <button class="btn" id="pok">Toevoegen</button>${back?'<button class="btn del" id="pback" style="color:var(--ac2)">Ander product</button>':''}`);
+  const k100=()=>known?x.v.kcal:(parseFloat(String($('pk100').value).replace(',','.'))||0);
+  const mac=()=>{const w=known?x.v:null;return w&&w.prot!=null&&w.carb!=null&&w.fat!=null?{p:+(w.prot*v/100).toFixed(1),c:+(w.carb*v/100).toFixed(1),f:+(w.fat*v/100).toFixed(1)}:null};
+  const show=()=>{$('pres2').textContent=Math.round(k100()*v/100)+' kcal';const m=mac();$('pmac').textContent=m?'E '+Math.round(m.p)+' g · K '+Math.round(m.c)+' g · V '+Math.round(m.f)+' g':'';
+    [...$('pqc').children].forEach(b=>b.classList.toggle('sel',Math.abs(+b.dataset.f*base-v)<1e-9));[...$('psc').children].forEach(b=>b.classList.toggle('sel',b.dataset.s===sc))};
+  const setV=(n,fromInput)=>{n=Math.round(n);if(!(n>0))return;v=n;if(!fromInput)$('pqv').value=v;show()};
+  $('pplus').onclick=()=>{const s=qtyStep({k:'g',v});setV(Math.floor(v/s+1e-9)*s+s)};
+  $('pmin').onclick=()=>{const s=qtyStep({k:'g',v:v-1e-9});const n=Math.ceil(v/s-1e-9)*s-s;if(n>0)setV(n)};
+  $('pqv').oninput=()=>setV(parseFloat($('pqv').value.replace(',','.')),true);
+  $('pqv').onblur=()=>{$('pqv').value=v};
+  $('pqc').onclick=ev=>{const b=ev.target.closest('button');if(b)setV(+b.dataset.f*base)};
+  $('psc').onclick=ev=>{const b=ev.target.closest('button');if(b){sc=b.dataset.s;show()}};
+  if(!known)$('pk100').oninput=show;
+  if(back)$('pback').onclick=back;
+  show();
+  $('pok').onclick=()=>{
+    const k=k100(); if(!k){toast('Vul de calorieën per 100 '+u+' in.');return}
+    if(!known&&window.bon)bon.nutAdd(p.n,{v:{kcal:k},own:true});
+    lastAmt[p.n]=v; save('cal.last',lastAmt);
+    closeSheet(); addItems([{name:p.n,kcal:Math.round(k*v/100),sc,cat:'eigen',amt:v+' '+u,liq:p.liq,m:mac()}]);
+  };
+}
 // ---------- foto + omschrijving ----------
 async function thumb(file){
   const bmp=await createImageBitmap(file); const sc=Math.min(1,360/Math.max(bmp.width,bmp.height));
@@ -606,11 +661,12 @@ function mealSheet(){
 function addSheet(){
   const b=(id,c,icn,t,s)=>`<button id="${id}"><span class="lic" style="--c:${c}">${ic(icn)}</span><span><b>${t}</b><small>${s}</small></span></button>`;
   openSheet(`<h3 style="text-transform:none">Toevoegen</h3><p>Typen of inspreken kan altijd in de balk onderin. Of kies hier:</p>
-  <div class="addgrid">${b('ad-scan','#0a84ff','barcode','Streepjescode','Scan een verpakking')}${b('ad-photo','#ff9500','camera','Foto','Van je bord')}
+  <div class="addgrid">${b('ad-prod','#ff2d55','tag','Producten','Wat je kocht of scande').replace('<button','<button class="wide"')}${b('ad-scan','#0a84ff','barcode','Streepjescode','Scan een verpakking')}${b('ad-photo','#ff9500','camera','Foto','Van je bord')}
   ${b('ad-rec','#34c759','book','Recept','Uit je kookboek')}${b('ad-meal','#af52de','bowl','Maaltijd','Die je bewaarde')}
   ${b('ad-sport','#ff3b30','bolt','Sport','Training of wedstrijd')}${b('ad-steps','#30b0c7','steps','Stappen','Van je horloge')}</div>
   <button class="btn ghost" id="ad-mkt" style="margin-top:12px">${ic('barcode')}Alleen bekijken wat erin zit</button>`);
   $('ad-mkt').onclick=()=>{closeSheet();markt.open()};
+  $('ad-prod').onclick=()=>productsSheet('');
   $('ad-scan').onclick=()=>{closeSheet();scanStart()}; $('ad-photo').onclick=mealSheet;
   $('ad-rec').onclick=()=>{closeSheet();showTab('recipes')}; $('ad-meal').onclick=()=>{closeSheet();mealsSheet()};
   $('ad-sport').onclick=()=>workoutSheet(null); $('ad-steps').onclick=stepsSheet;
@@ -667,11 +723,15 @@ function typeChips(){
   const recs=(typeof recipes!=='undefined'?recipes:[]).filter(r=>!hist.some(h=>norm(h.name)===norm(r.name))).map(r=>{const t=recTotals(r);return {n:0,name:r.name,sub:'1 × portie',kcal:Math.round(t.per.k),r}});
   const rank=x=>{const n=norm(x.name);return n.startsWith(q)?0:n.split(' ').some(w=>w.startsWith(q))?1:n.includes(q)?2:9};
   typeTop=[...hist,...recs].filter(x=>rank(x)<9&&norm(x.name)!==q).sort((a,b)=>rank(a)-rank(b)||b.n-a.n||(b.e?b.e.t:0)-(a.e?a.e.t:0)).slice(0,6);
-  el.innerHTML=typeTop.map((x,i)=>`<button data-i="${i}">${esc(x.name)} <small>${esc(x.sub)} · ${x.kcal} kcal</small></button>`).join('');
+  // ook je Producten (gekocht of gescand) die nog niet in de lijst staan
+  const prods=prodCat().filter(p=>prodRank(p.n,q)<9&&!typeTop.some(x=>norm(x.name)===norm(p.n))).sort((a,b)=>prodRank(a.n,q)-prodRank(b.n,q)).slice(0,Math.max(2,6-typeTop.length)).map(p=>({name:p.n,p}));
+  typeTop=[...typeTop.slice(0,6-prods.length),...prods];
+  el.innerHTML=typeTop.map((x,i)=>x.p?`<button data-i="${i}" class="pchip">${ic('tag')}${esc(x.name)} <small>${x.p.x&&x.p.x.v.kcal!=null?(x.p.x.est?'± ':'')+Math.round(x.p.x.v.kcal)+' kcal/100':'Producten'}</small></button>`:`<button data-i="${i}">${esc(x.name)} <small>${esc(x.sub)} · ${x.kcal} kcal</small></button>`).join('');
 }
 $('chips').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;const x=typeTop[+b.dataset.i];if(!x)return;
   $('txt').value='';$('dock').classList.remove('typing');typeChips();
-  if(x.r) logRecipe(x.r,1);
+  if(x.p) prodSheet(x.p);
+  else if(x.r) logRecipe(x.r,1);
   else{const e=x.e;addItems([{name:e.name,amt:e.amt,kcal:e.kcal,sc:e.sc,cat:e.cat,count:e.count,unit:e.unit,per:e.per,liq:e.liq,m:e.m||null}])}};
 // ---------- screenshot lezen (lokaal, tesseract.js) ----------
 let ocrWorker=null;

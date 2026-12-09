@@ -614,6 +614,7 @@ function drawNut(p,form){
 
 window.bon={open,storeTable,storeCsv,parseReceipt,verdict,priceCheck,score,sizeOf,sizeText,sizeParse,packUnit,lineUnit,cjParse,refPrice,
   cjLoad:()=>cjGet(false),cjFetch:()=>cjGet(true),cjFind:(q,z)=>cjFind(q,z),cjReady:()=>!!cj,cjInfo,
-  names:()=>products().map(p=>p.n),nutOf,nutName,nutAdd,nutAddAll,nutSync,nutLinked,matches:n=>products().map(p=>({n:p.n,sc:score(n,p.n)})).filter(x=>x.sc>=.5).sort((a,b)=>b.sc-a.sc).slice(0,3).map(x=>x.n),aliasOf:o=>alias[pk(o)],_data:()=>({bonnen,alias})};
+  names:()=>products().map(p=>p.n),
+  catalog:()=>listProducts().map(p=>{const o=p.obs[0], q=(nut[p.k]&&nut[p.k].qty)||''; return {k:p.k,n:p.n,bought:p.obs.length,s:o?o.s:'',x:nutOf(p.n),liq:/\d\s*(ml|cl|dl|l|liter)\b/i.test(q)||!!(o&&o.u==='ml')}}),nutOf,nutName,nutAdd,nutAddAll,nutSync,nutLinked,matches:n=>products().map(p=>({n:p.n,sc:score(n,p.n)})).filter(x=>x.sc>=.5).sort((a,b)=>b.sc-a.sc).slice(0,3).map(x=>x.n),aliasOf:o=>alias[pk(o)],_data:()=>({bonnen,alias})};
 if(location.hash==='#bonnen') setTimeout(open,0);
 })();
