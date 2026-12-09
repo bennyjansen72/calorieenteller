@@ -45,8 +45,8 @@ const PROD={status:1,product:{product_name:'Muesli krokant',brands:'Merk',quanti
   await p.fill('.mk-grid [data-k=kcal]','480'); await p.fill('.mk-grid [data-k=fat]','22'); await p.click('#mfok');
   await p.waitForSelector('.mk-prod'); assert((await p.textContent('.mk-head h2')).includes('Huismerk koek'));
   // eerder gescand: beide producten staan in de lijst, tikken toont ze weer
-  assert.strictEqual(await p.$$eval('#mkhist button',x=>x.length),2);
-  await p.click('#mkhist button >> nth=1'); assert((await p.textContent('.mk-head h2')).includes('Muesli'));
+  assert.strictEqual(await p.$$eval('#mkhist button[data-c]',x=>x.length),2);
+  await p.click('#mkhist button[data-c] >> nth=1'); assert((await p.textContent('.mk-head h2')).includes('Muesli'));
   // zelf ingevuld product wordt opnieuw gevonden zonder internet
   await p.fill('#mkcode','8700000000001');await p.click('#mkgo'); await p.waitForSelector('.mk-prod'); assert((await p.textContent('.mk-head h2')).includes('Huismerk'));
   // zoeken op naam

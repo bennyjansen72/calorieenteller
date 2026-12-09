@@ -9,6 +9,7 @@ const FIELDS='product_name,product_name_nl,brands,nutriments,serving_quantity,se
 const ROWS=[['kcal','Energie','kcal','energy-kcal'],['fat','Vet','g','fat'],['sat','verzadigd','g','saturated-fat',1],['carb','Koolhydraten','g','carbohydrates'],['sug','suikers','g','sugars',1],['fib','Vezels','g','fiber'],['prot','Eiwit','g','proteins'],['salt','Zout','g','salt']];
 // laag / middel / hoog per 100 g (de Britse 'verkeerslicht'-grenzen)
 const LIGHT={fat:[3,17.5],sat:[1.5,5],sug:[5,22.5],salt:[.3,1.5]};
+let target=null, onDone=null; // geopend vanuit een product in Kassabonnen > Producten: onder die naam bewaren
 let db=load('cal.markt',{}), hist=load('cal.markthist',[]), reader=null, cur=null, last={c:'',t:0}, busy=false, actx=null;
 const num=v=>v==null||v===''||isNaN(v)?null:+v;
 const fmt=(v,u)=>v==null?'–':(u==='kcal'?Math.round(v):v<1&&v>0?(Math.round(v*100)/100).toString().replace('.',','):v<10?(Math.round(v*10)/10).toString().replace('.',','):Math.round(v))+(u==='kcal'?'':' '+u);
@@ -24,14 +25,16 @@ el.innerHTML=`<div class="mk-cam"><video id="mkvideo" playsinline muted></video>
   <div id="mkhist"></div></div>`;
 document.body.appendChild(el);
 
-function open(){
+function open(o={}){
+  target=o.target||null; onDone=o.done||null;
   el.hidden=false; document.body.classList.add('inmarkt');
   try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); actx.resume&&actx.resume() }catch(e){}
-  if(!cur) showEmpty(); drawHist(); startCam();
+  if(target||!cur) showEmpty(); drawHist(); startCam();
   try{history.replaceState(null,'',location.pathname+location.search+'#supermarkt')}catch(e){}
 }
 function close(){
   stopCam(); el.hidden=true; document.body.classList.remove('inmarkt');
+  const d=onDone; target=null; onDone=null; if(d) try{d()}catch(e){console.error(e)}
   try{const h=typeof TABS!=='undefined'&&TABS[tab]?TABS[tab].h:''; history.replaceState(null,'',h?'#'+h:location.pathname+location.search)}catch(e){}
 }
 function msg(t){$('mkmsg').textContent=t}
@@ -116,8 +119,10 @@ function drawProduct(p){
     </tbody></table>
     <p class="mk-src">${p.own?'Zelf ingevuld of van het etiket gelezen.':'Bron: Open Food Facts. Controleer bij twijfel het etiket.'} <button class="lnk" id="mkedit">Aanpassen</button></p>
     <div id="mkadd"><button class="btn ghost" id="mkaddb">${ic('plus')}Toevoegen aan vandaag</button></div>
+    ${window.bon&&v.kcal!=null?`<div id="mkprod"></div>`:''}
     ${window.bon?`<div id="mkprice"><button class="btn ghost" id="mkpriceb">${ic('tag')}Aanbieding checken</button></div>`:''}</div>`;
   $('mkaddb').onclick=()=>drawAdd(p); $('mkedit').onclick=()=>drawForm(p.code,p);
+  if($('mkprod')) drawProdBtn(p);
   if($('mkpriceb')) $('mkpriceb').onclick=()=>bon.priceCheck($('mkprice'),{name:[p.brand,p.name].filter(Boolean).join(' ')||p.code,code:p.code,size:p.qty||''});
 }
 function drawAdd(p){
@@ -133,6 +138,27 @@ function drawAdd(p){
     $('mkadd').innerHTML=`<p class="mk-done">${ic('check')}Toegevoegd aan vandaag</p>`;
   };
   $('mkg').focus(); $('mkg').select();
+}
+// ---------- naar de lijst Producten (Kassabonnen), met de voedingswaarden ----------
+function drawProdBtn(p){
+  const box=$('mkprod'), have=bon.nutLinked(p.code);
+  if(have&&!(target&&have.n!==target)){
+    box.innerHTML=`<p class="mk-done">${ic('check')}In Producten als “${esc(have.n)}”</p><button class="lnk mk-pch" id="mkpch">Andere naam</button>`;
+    $('mkpch').onclick=()=>drawProdForm(p); return;
+  }
+  box.innerHTML=`<button class="btn ghost" id="mkprodb">${ic('list')}${target?'Bewaar bij “'+esc(target)+'”':'Toevoegen aan Producten'}</button>`;
+  $('mkprodb').onclick=()=>target?saveProd(p,target):drawProdForm(p);
+}
+function drawProdForm(p){
+  const box=$('mkprod'), name=bon.nutName(p), sug=bon.matches([p.brand,p.name].filter(Boolean).join(' ')||name).filter(n=>n!==name);
+  box.innerHTML=`<label class="mk-lab">Naam in Producten</label><div class="mk-r"><input type="text" id="mkpn" value="${esc(name)}"><button class="pri" id="mkpok">Bewaar</button></div>
+    ${sug.length?`<p class="mk-src">Of hoort het bij een product van je bonnen?</p><div class="mk-chips" id="mkpsug">${sug.map(n=>`<button data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div>`:''}`;
+  $('mkpok').onclick=()=>saveProd(p,$('mkpn').value);
+  if($('mkpsug')) $('mkpsug').onclick=e=>{const b=e.target.closest('button[data-n]'); if(b) saveProd(p,b.dataset.n)};
+}
+function saveProd(p,name){
+  const r=bon.nutAdd(name,p); if(!r){toast('Vul een naam in.');return}
+  toast('Toegevoegd aan Producten, met de voedingswaarden.'); drawProdBtn(p); drawHist();
 }
 function drawMissing(code){
   $('mkbody').innerHTML=`<div class="mk-miss"><b>Niet gevonden</b><p>Dit product (${esc(code)}) staat nog niet in Open Food Facts. Fotografeer het etiket met de voedingswaarden, dan lees ik de getallen voor je. Of vul ze zelf in.</p>
@@ -152,9 +178,12 @@ function showQr(t){
 }
 function drawHist(){
   const list=hist.map(c=>db[c]).filter(p=>p&&p.v);
-  $('mkhist').innerHTML=list.length?`<h3>Eerder gescand</h3><div class="mk-hl">${list.map(p=>`<button data-c="${esc(p.code)}"><span>${esc([p.brand,title(p)].filter(Boolean).join(' '))}</span><b>${fmt(p.v.kcal,'kcal')}<small> kcal/100 g</small></b></button>`).join('')}</div>`:'';
+  const todo=window.bon?Object.values(db).filter(p=>p&&p.v&&p.v.kcal!=null&&!bon.nutLinked(p.code)).length:0;
+  $('mkhist').innerHTML=list.length?`<h3 class="mk-hh">Eerder gescand${todo?`<button class="lnk" id="mkall">Alle ${todo} naar Producten</button>`:''}</h3><div class="mk-hl">${list.map(p=>`<button data-c="${esc(p.code)}"><span>${esc([p.brand,title(p)].filter(Boolean).join(' '))}</span><b>${fmt(p.v.kcal,'kcal')}<small> kcal/100 g</small></b></button>`).join('')}</div>`:'';
 }
-$('mkhist').onclick=e=>{const b=e.target.closest('button[data-c]'); if(!b) return; const p=db[b.dataset.c]; if(!p) return; cur=p; drawProduct(p); $('mkpanel').scrollTo({top:0,behavior:'smooth'})};
+$('mkhist').onclick=e=>{
+  if(e.target.closest('#mkall')){ const n=bon.nutAddAll(Object.values(db)); toast(n?n+(n===1?' product':' producten')+' met voedingswaarden toegevoegd aan Producten.':'Alles stond al in Producten.'); drawHist(); if(cur&&$('mkprod')) drawProdBtn(cur); return }
+  const b=e.target.closest('button[data-c]'); if(!b) return; const p=db[b.dataset.c]; if(!p) return; cur=p; drawProduct(p); $('mkpanel').scrollTo({top:0,behavior:'smooth'})};
 
 // ---------- zelf invullen (ook na het etiket lezen) ----------
 function drawForm(code,p,note){
@@ -169,7 +198,7 @@ function drawForm(code,p,note){
     const nv={}; el.querySelectorAll('.mk-grid [data-k]').forEach(i=>nv[i.dataset.k]=num(parseFloat(i.value)));
     if(nv.kcal==null){toast('Vul in elk geval de calorieën in.');return}
     const q={code,brand:'',name:$('mfn').value.trim()||'Product '+code,qty:'',img:'',ns:'',serving:num(parseFloat($('mfs').value)),servTxt:'',v:nv,sv:{},own:true,t:Date.now()};
-    db[code]=q; save('cal.markt',db); remember(q); cur=q; drawProduct(q);
+    db[code]=q; save('cal.markt',db); if(window.bon) bon.nutSync(q); remember(q); cur=q; drawProduct(q);
   };
 }
 // etiket fotograferen en lokaal lezen (zelfde tekstherkenning als bij sportscreenshots, geen internet nodig)

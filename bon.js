@@ -82,6 +82,63 @@ function products(){
   const m=new Map(); observations().forEach(o=>{ if(!m.has(o.k)) m.set(o.k,{k:o.k,n:o.n,obs:[]}); m.get(o.k).obs.push(o) });
   return [...m.values()].sort((a,b)=>(b.obs[0].d||'').localeCompare(a.obs[0].d||'')||a.n.localeCompare(b.n));
 }
+// ---------- voedingswaarde bij je producten: uit de supermarkt-scan, zelf ingevuld, of een schatting ----------
+// cal.prodnut: naam (genormaliseerd) -> {n:naam,code,brand,qty,v:{kcal,fat,sat,carb,sug,fib,prot,salt} per 100 g of ml,serving,own,t}
+// Een product dat je scant maar nog niet kocht, staat ook in Producten. Eén streepjescode hoort bij één product (geen dubbelen).
+let nut=load('cal.prodnut',{});
+const NROWS=[['kcal','Energie','kcal'],['fat','Vet','g'],['sat','waarvan verzadigd','g',1],['carb','Koolhydraten','g'],['sug','waarvan suikers','g',1],['fib','Vezels','g'],['prot','Eiwit','g'],['salt','Zout','g']];
+const saveNut=()=>{try{save('cal.prodnut',nut)}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol.')}};
+const nv=v=>v==null||v===''||isNaN(v)?null:+v;
+const fmtN=(v,u)=>v==null?'–':(u==='kcal'?String(Math.round(v)):(v<1&&v>0?String(Math.round(v*100)/100):v<10?String(Math.round(v*10)/10):String(Math.round(v))).replace('.',',')+' '+u);
+const scanName=p=>[p.brand,p.name].filter(Boolean).join(' ')||'Product '+p.code;
+// dezelfde woorden (winkelmerk en inhoud tellen niet): 'AH Halfvolle melk' = 'Halfvolle melk'
+const sameName=(a,b)=>score(a,b)===1&&score(b,a)===1;
+// alle producten in de lijst Producten: van je bonnen, plus wat je alleen scande
+function listProducts(){
+  const ps=products(), have=new Set(ps.map(p=>p.k));
+  const extra=Object.entries(nut).filter(([k])=>!have.has(k)).map(([k,x])=>({k,n:x.n,obs:[]})).sort((a,b)=>(nut[b.k].t||0)-(nut[a.k].t||0));
+  return [...ps,...extra];
+}
+// de ingebouwde lijst, maar alleen als de hele naam erdoor verklaard wordt ('kattenvoer met kip' is geen kip)
+function builtIn(name){
+  if(typeof findFood!=='function') return null;
+  const n=norm(name), hit=findFood(n); if(!hit||!hit.food[0]||hit.food[5]==='eigen') return null;
+  const re=new RegExp('(^| )'+hit.alias.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(s|en|men|n|je|jes|tjes|etjes)?( |$)');
+  if(toks(n.replace(re,' ')).length) return null;
+  const f=hit.food, m=f.m100;
+  return {v:{kcal:f[1],prot:m?m[0]:null,carb:m?m[1]:null,fat:m?m[2]:null},src:'Schatting uit de ingebouwde lijst',est:true};
+}
+// wat bekend is over een product: eerst wat je bewaarde, dan een gescand product met dezelfde naam, dan de ingebouwde lijst
+function nutOf(name){
+  const k=pk(name); if(!k) return null;
+  if(nut[k]) return {...nut[k],src:nut[k].own?'Zelf ingevuld of van het etiket':'Gescand, bron: Open Food Facts',saved:true};
+  const db=window.markt?markt._db():{};
+  for(const p of Object.values(db)) if(p&&p.v&&p.v.kcal!=null&&sameName(name,scanName(p))) return {code:p.code,v:p.v,serving:p.serving,src:'Gescand: '+scanName(p)};
+  const cs=typeof codes!=='undefined'?codes:{};
+  for(const c of Object.values(cs)) if(c&&c.name&&c.kcal100!=null&&sameName(name,c.name)) return {v:{kcal:c.kcal100,prot:nv(c.p100),carb:nv(c.c100),fat:nv(c.f100)},src:'Gescand: '+c.name};
+  return builtIn(name);
+}
+// onder welke naam een gescand product in Producten komt: een product van je bonnen met dezelfde woorden, anders merk + naam
+function nutName(p){
+  const own=Object.values(nut).find(x=>p.code&&x.code===p.code); if(own) return own.n;
+  const sn=scanName(p), hit=products().find(x=>sameName(x.n,sn)); return hit?hit.n:sn;
+}
+const nutKeyOfCode=code=>code?Object.keys(nut).find(k=>nut[k].code===code):null;
+// gescand product bewaren in Producten (zelfde code onder een andere naam: verhuist)
+function nutAdd(name,p){
+  name=String(name||'').trim()||scanName(p); const k=pk(name); if(!k||!p||!p.v||p.v.kcal==null) return null;
+  const old=nutKeyOfCode(p.code); if(old&&old!==k) delete nut[old];
+  const v={}; NROWS.forEach(([x])=>v[x]=nv(p.v[x]));
+  nut[k]={n:name,code:p.code||'',brand:p.brand||'',qty:p.qty||'',v,serving:nv(p.serving),own:!!p.own,t:Date.now()}; saveNut(); return nut[k];
+}
+// alle gescande producten met voedingswaarde in één keer; wat er al staat blijft staan
+function nutAddAll(list){
+  let n=0; (list||[]).forEach(p=>{ if(!p||!p.v||p.v.kcal==null||nutKeyOfCode(p.code)) return; const name=nutName(p); if(nut[pk(name)]) return; nutAdd(name,p); n++ });
+  return n;
+}
+// een gescand product is aangepast: de waarden in Producten mee aanpassen
+function nutSync(p){ const k=nutKeyOfCode(p&&p.code); if(k) nutAdd(nut[k].n,p) }
+const nutLinked=code=>{const k=nutKeyOfCode(code); return k?nut[k]:null};
 // woorden die bij het vergelijken van namen niets zeggen
 const STOP=new Set(['ah','jumbo','lidl','aldi','plus','dirk','coop','de','het','een','en','met','van','per','stuk','stuks','st','g','gr','gram','kg','ml','l','cl','liter','x','pak','zak','fles','blik','pot','bak','doos','bio','biologisch','huismerk']);
 const toks=s=>norm(s||'').replace(/[,.;+]/g,' ').split(' ').filter(w=>w.length>1&&!STOP.has(w)&&!/^\d+$/.test(w));
@@ -270,7 +327,7 @@ function refPrice(name,size){
 // ---------- scherm Kassabonnen ----------
 function open(){ view=view||'bon'; drawMain() }
 function drawMain(o={}){
-  const info=cjInfo(), ps=products(), spent=bonnen.reduce((a,b)=>a+bonSum(b),0);
+  const info=cjInfo(), ps=listProducts(), spent=bonnen.reduce((a,b)=>a+bonSum(b),0);
   openPage(`${pageHead({back:'Start',title:'Kassabonnen'})}
   <h1 class="ptitle">Kassabonnen</h1>
   <p class="pmeta">Scan je bon, verbeter wat niet goed gelezen is, en zie of een aanbieding echt goedkoper is.</p>
@@ -324,11 +381,14 @@ function drawList(){
     return;
   }
   if(view==='prod'){
-    const ps=products();
-    box.innerHTML=ps.length?`<div class="card lrows">${ps.map(p=>{const o=p.obs[0],b=median(p.obs.map(x=>x.r));
-      return `<button class="lrow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small>${p.obs.length}× gekocht · laatst ${eur(o.paid)}${o.e?'/kg':''}${!o.e&&o.per?' ('+perTxt(o.upaid,o.per)+')':''}${o.s?' bij '+esc(o.s):''}</small></span><span class="v">${eur(b)}</span>${ic('chevR','ch')}</button>`}).join('')}</div>
-      <p class="note">Rechts staat de normale prijs: het midden van wat je ervoor betaalde zonder korting.</p>`
-      :'<div class="card emptyst"><b>Nog geen producten</b><p>Scan een bon, dan zie je hier per product wat het kostte.</p></div>';
+    const ps=listProducts();
+    const kc=p=>{const x=nutOf(p.n); return x&&x.v.kcal!=null?`<small class="bn-kc">${x.est?'± ':''}${fmtN(x.v.kcal,'kcal')} kcal per 100 g${x.v.prot!=null?' · '+fmtN(x.v.prot,'g')+' eiwit':''}</small>`:''};
+    box.innerHTML=ps.length?`<div class="card lrows">${ps.map(p=>{
+      if(!p.obs.length) return `<button class="lrow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small>Gescand, nog niet op een bon</small>${kc(p)}</span>${ic('chevR','ch')}</button>`;
+      const o=p.obs[0],b=median(p.obs.map(x=>x.r));
+      return `<button class="lrow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small>${p.obs.length}× gekocht · laatst ${eur(o.paid)}${o.e?'/kg':''}${!o.e&&o.per?' ('+perTxt(o.upaid,o.per)+')':''}${o.s?' bij '+esc(o.s):''}</small>${kc(p)}</span><span class="v">${eur(b)}</span>${ic('chevR','ch')}</button>`}).join('')}</div>
+      <p class="note">Rechts staat de normale prijs: het midden van wat je ervoor betaalde zonder korting. Groen is de voedingswaarde per 100 g of ml; ± is een schatting. Scan je een product in de Supermarkt-scan, dan kun je het met voedingswaarden aan deze lijst toevoegen.</p>`
+      :'<div class="card emptyst"><b>Nog geen producten</b><p>Scan een bon, dan zie je hier per product wat het kostte. Of voeg een gescand product toe vanuit de Supermarkt-scan.</p></div>';
     box.onclick=e=>{const b=e.target.closest('button[data-k]'); if(!b) return; const p=ps.find(x=>x.k===b.dataset.k); if(p) productPage({name:p.n,key:p.k})};
     return;
   }
@@ -501,23 +561,59 @@ function edit(b,img,note,x){
 
 // ---------- één product: prijshistorie, normale prijs en aanbieding checken ----------
 function productPage(q){
-  const p=q.key?products().find(x=>x.k===q.key):null;
+  const p=q.key?listProducts().find(x=>x.k===q.key):null, bought=p&&p.obs.length;
   openPage(`${pageHead({back:'Kassabonnen',title:esc(q.name)})}
   <h1 class="ptitle">${esc(p?p.n:q.name)}</h1>
-  <p class="pmeta">${p?p.obs.length+'× op je bonnen'+(p.obs[0].s?' · laatst bij '+esc(p.obs[0].s):''):'Gezocht in je bonnen en de winkelprijzen'}</p>
+  <p class="pmeta">${bought?p.obs.length+'× op je bonnen'+(p.obs[0].s?' · laatst bij '+esc(p.obs[0].s):''):p?'Gescand, nog niet op een bon':'Gezocht in je bonnen en de winkelprijzen'}</p>
   ${p?`<div class="card bn-ren"><label>Naam</label><div class="mk-r"><input type="text" id="bnren" value="${esc(p.n)}"><button id="bnrenok">Wijzig</button></div><small>Zelfde product onder een andere naam? Geef het dezelfde naam, dan worden ze samengevoegd.</small></div>`:''}
+  ${p?'<div class="card bn-nut" id="bnnut"></div>':''}
   <div class="card bn-pc" id="bnpc"></div>`,{tab:'home'});
   $('rback').onclick=()=>drawMain({back:true});
-  priceCheck($('bnpc'),{name:p?p.n:q.name,key:p?p.k:'',code:q.code||'',size:q.size||''});
+  const z=p&&nut[p.k]&&nut[p.k].qty?nut[p.k].qty:'';
+  priceCheck($('bnpc'),{name:p?p.n:q.name,key:p?p.k:'',code:q.code||(p&&nut[p.k]?nut[p.k].code:''),size:q.size||z});
+  if(p) drawNut(p);
   if(p) $('bnrenok').onclick=()=>{
-    const n=$('bnren').value.trim(); if(!n||n===p.n) return;
+    const n=$('bnren').value.trim(); if(!n||n===p.n) return; const nk=pk(n);
     bonnen.forEach(b=>b.l.forEach(l=>{ if(pk(l.n)===p.k){ l.n=n; learn(l) } })); saveBon();
-    toast('Naam gewijzigd.'); productPage({name:n,key:pk(n)});
+    if(nut[p.k]&&nk!==p.k){ if(!nut[nk]) nut[nk]={...nut[p.k],n:n}; delete nut[p.k]; saveNut() } else if(nut[nk]){ nut[nk].n=n; saveNut() }
+    toast('Naam gewijzigd.'); productPage({name:n,key:nk});
   };
+}
+// voedingswaarde op de productpagina: tonen, scannen, zelf invullen of weghalen
+function drawNut(p,form){
+  const box=$('bnnut'); if(!box) return; const x=nutOf(p.n);
+  if(form){
+    const v=(x&&x.v)||{};
+    box.innerHTML=`<b class="bn-nh">Voedingswaarde invullen</b><p class="sub">Per 100 g of ml, zoals op de verpakking.</p>
+      <div class="mk-grid">${NROWS.map(([k,n,u])=>`<label><span>${n.replace('waarvan ','')} <small>${u}</small></span><input type="number" inputmode="decimal" step="any" data-k="${k}" value="${v[k]!=null?+(+v[k]).toFixed(1):''}"></label>`).join('')}</div>
+      <div class="pbtn"><button class="pri" id="bnnok">Bewaren</button><button id="bnnno">Annuleer</button></div>`;
+    $('bnnno').onclick=()=>drawNut(p);
+    $('bnnok').onclick=()=>{
+      const v2={}; box.querySelectorAll('[data-k]').forEach(i=>v2[i.dataset.k]=nv(parseFloat(String(i.value).replace(',','.'))));
+      if(v2.kcal==null){toast('Vul in elk geval de calorieën in.');return}
+      const o=nut[p.k]||{}; nut[p.k]={n:p.n,code:o.code||'',brand:o.brand||'',qty:o.qty||'',v:v2,serving:o.serving||null,own:true,t:Date.now()}; saveNut();
+      toast('Voedingswaarde bewaard.'); drawNut(p);
+    };
+    return;
+  }
+  const scanB=`<button id="bnnscan">${ic('barcode')}${x?'Opnieuw scannen':'Scan de streepjescode'}</button>`;
+  if(!x){
+    box.innerHTML=`<b class="bn-nh">Voedingswaarde</b><p class="sub">Nog niet bekend. Scan de streepjescode, dan bewaar ik de voedingswaarden bij dit product.</p>
+      <div class="pbtn">${scanB}<button id="bnnself">${ic('edit')}Zelf invullen</button></div>`;
+  }else{
+    box.innerHTML=`<b class="bn-nh">Voedingswaarde <small>per 100 g of ml</small></b>
+      <table class="mk-tab"><tbody>${NROWS.map(([k,n,u,sub])=>x.est&&x.v[k]==null?'':`<tr class="${sub?'sub':''}"><th>${n}</th><td>${x.est&&x.v[k]!=null?'± ':''}${fmtN(x.v[k],u)}${u==='kcal'&&x.v[k]!=null?' kcal':''}</td></tr>`).join('')}</tbody></table>
+      <p class="mk-src">${esc(x.src)}${x.saved&&x.qty?' · '+esc(x.qty):''}</p>
+      <div class="pbtn">${scanB}<button id="bnnself">${ic('edit')}${x.saved?'Aanpassen':'Zelf invullen'}</button></div>
+      ${x.saved?`<button class="lnk bn-nrm" id="bnndel">${p.obs.length?'Voedingswaarde weghalen':'Verwijder uit Producten'}</button>`:''}`;
+    if(x.saved) $('bnndel').onclick=()=>{ delete nut[p.k]; saveNut(); if(p.obs.length) drawNut(p); else { toast('Verwijderd uit Producten.'); drawMain({back:true}) } };
+  }
+  $('bnnself').onclick=()=>drawNut(p,true);
+  $('bnnscan').onclick=()=>{ if(window.markt) markt.open({target:p.n,done:()=>{ const q=listProducts().find(y=>y.k===p.k); if(q) drawNut(q) }}) };
 }
 
 window.bon={open,storeTable,storeCsv,parseReceipt,verdict,priceCheck,score,sizeOf,sizeText,sizeParse,packUnit,lineUnit,cjParse,refPrice,
   cjLoad:()=>cjGet(false),cjFetch:()=>cjGet(true),cjFind:(q,z)=>cjFind(q,z),cjReady:()=>!!cj,cjInfo,
-  names:()=>products().map(p=>p.n),aliasOf:o=>alias[pk(o)],_data:()=>({bonnen,alias})};
+  names:()=>products().map(p=>p.n),nutOf,nutName,nutAdd,nutAddAll,nutSync,nutLinked,matches:n=>products().map(p=>({n:p.n,sc:score(n,p.n)})).filter(x=>x.sc>=.5).sort((a,b)=>b.sc-a.sc).slice(0,3).map(x=>x.n),aliasOf:o=>alias[pk(o)],_data:()=>({bonnen,alias})};
 if(location.hash==='#bonnen') setTimeout(open,0);
 })();

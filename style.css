@@ -875,3 +875,11 @@ a.btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decora
 .wv{text-align:right;font-variant-numeric:tabular-nums}.wv b{display:block;font-size:16px}.wv small{color:var(--mu);font-weight:400}
 .wv span{font-size:12.5px;color:var(--mu)}.wv .dn{color:var(--ac2)}.wv .up{color:var(--m)}
 .wtr:active{opacity:.6}
+/* naar Producten (supermarkt-scan) en voedingswaarde bij een product (Kassabonnen) */
+#mkprod{margin-top:8px}#mkprod .mk-done{margin-top:6px}.mk-pch{display:block;margin:6px auto 0;font-size:14px}
+.mk-chips{display:flex;flex-wrap:wrap;gap:6px}.mk-chips button{height:36px;padding:0 13px;border:0;border-radius:18px;background:var(--in);color:var(--tx);font-size:14px}
+.mk-hh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.mk-hh .lnk{font-size:14px;text-transform:none;letter-spacing:0;font-weight:500;text-decoration:none}
+.lrow .t small.bn-kc{color:var(--ac2)}
+.bn-nut{padding:14px 16px 16px}.bn-nh{display:flex;align-items:baseline;gap:6px;font-size:17px}.bn-nh small{color:var(--mu);font-weight:400;font-size:13px}
+.bn-nut .sub{color:var(--mu);font-size:14px;margin:4px 0 0}.bn-nut .mk-tab{font-size:17px}.bn-nut .mk-tab tr:first-child{border-top:0}
+.bn-nut .pbtn{flex-wrap:wrap}.bn-nut .pbtn button{flex:1}.bn-nrm{display:block;margin:12px auto 0;font-size:14px;color:var(--s)}
