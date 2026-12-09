@@ -694,7 +694,7 @@ body.inmarkt{overflow:hidden}
 /* ---------- Kassabonnen (bon.js) ---------- */
 .hmkt.hbon{background:linear-gradient(135deg,#2fc9a3,#0d8a70);box-shadow:0 10px 24px -12px #0d8a70}
 @media(prefers-color-scheme:dark){.hmkt.hbon{box-shadow:none}}
-.bn-scan{padding:16px 18px;text-align:center}.bn-scan .pbtn{margin-top:0}.bn-scan .pbtn button{min-height:52px;font-size:16px}
+.bn-scan{padding:16px 18px;text-align:center}.bn-scan .pbtn{margin-top:0;flex-wrap:wrap}.bn-scan .pbtn .pri{flex:1 0 100%}.bn-scan .pbtn button{min-height:52px;font-size:16px}
 .bn-self{display:inline-block;margin-top:12px;font-size:14px}.bn-scan .sub{color:var(--mu);font-size:14px;margin:8px 0 0}.bn-scan .sub:empty{display:none}
 .bn-chk{padding:14px 16px 12px}.bn-chk>b{display:flex;align-items:center;gap:8px;font-size:17px;margin-bottom:10px}.bn-chk>b .i{width:20px;height:20px;color:var(--ac2)}
 .bn-chk .lnk{display:inline-flex;align-items:center;gap:5px;margin-top:10px;font-size:14px;text-decoration:none}.bn-chk .lnk .i{width:18px;height:18px}
