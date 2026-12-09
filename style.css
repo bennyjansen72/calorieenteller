@@ -883,3 +883,8 @@ a.btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decora
 .bn-nut{padding:14px 16px 16px}.bn-nh{display:flex;align-items:baseline;gap:6px;font-size:17px}.bn-nh small{color:var(--mu);font-weight:400;font-size:13px}
 .bn-nut .sub{color:var(--mu);font-size:14px;margin:4px 0 0}.bn-nut .mk-tab{font-size:17px}.bn-nut .mk-tab tr:first-child{border-top:0}
 .bn-nut .pbtn{flex-wrap:wrap}.bn-nut .pbtn button{flex:1}.bn-nrm{display:block;margin:12px auto 0;font-size:14px;color:var(--s)}
+/* hoeveelheid aanpassen */
+.qstep .qv{display:flex;align-items:baseline;gap:6px;justify-content:center;flex:1;min-width:0}
+.qstep .qv input{width:84px;height:44px;border:0;background:transparent;color:var(--tx);font-size:22px;font-weight:700;text-align:right;padding:0}
+.qstep .qv b{font-size:15px;font-weight:600;color:var(--mu,inherit);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qchips{margin-bottom:8px;flex-wrap:nowrap}.qchips button{flex:1 1 0;min-width:0}

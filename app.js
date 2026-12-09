@@ -1,4 +1,4 @@
-const APP_VERSION='4.18.0';
+const APP_VERSION='4.19.0';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -251,23 +251,48 @@ function askUnknown(){
 function nextUnknown(){ pending.unknown.shift(); closeSheet(); if(pending.unknown.length) setTimeout(askUnknown,250); else pending=null; }
 
 // ---------- edit ----------
+// hoeveelheid achteraf aanpassen: in stuks, in gram/ml of als portie (× wat je eerst invulde); kcal en macro's rekenen mee
+const nlnum=n=>String(+(+n).toFixed(2)).replace('.',',');
+function qtyOf(e){
+  if(e.count&&e.unit)return {k:'c',v:e.count,u:e.unit};
+  const g=/^(\d+(?:[.,]\d+)?)\s*(g|ml)$/.exec(String(e.amt||'').trim());
+  if(g)return {k:'g',v:parseFloat(g[1].replace(',','.')),u:g[2]};
+  return {k:'f',v:e.fx||1,u:'portie'};
+}
+const qtyStep=q=>q.k==='g'?(q.v<50?5:q.v<300?10:25):q.k==='c'?(q.v<1?.5:1):.25;
 function edit(id){
   const e=entries.find(x=>x.id===id); if(!e) return;
-  const per=e.count?e.kcal/e.count:null;
-  openSheet(`<h3>Aanpassen</h3><label>Naam</label><input type="text" id="en" value="${esc(e.name)}" style="width:100%;height:52px;border:0;border-radius:14px;background:var(--in);color:var(--tx);font-size:18px;padding:0 16px;margin-bottom:10px"><p id="eamt">${esc(e.amt)}</p>
-  ${per!=null?`<div class="step"><button id="emin">−</button><b id="ecnt">${e.count}×</b><button id="eplus">+</button></div>`:''}
-  <input type="number" id="ek" inputmode="numeric" value="${e.kcal}">
+  const q0=qtyOf(e), k0=e.kcal, m0=e.m?{...e.m}:null, bamt=e.bamt||e.amt;
+  let v=q0.v, kcal=k0, manual=false;
+  const unitTxt=()=>q0.k==='c'?' × '+q0.u:q0.k==='g'?' '+q0.u:'× portie';
+  const amtOf=()=>q0.k==='c'?nlnum(v)+' × '+e.unit+(e.per?' ('+Math.round(v*e.per)+(e.liq?' ml)':' g)'):''):q0.k==='g'?nlnum(v)+' '+q0.u:(v===1?bamt:nlnum(v)+' × '+bamt.replace(/^1 × /,''));
+  const macOf=k=>m0&&k0>0?{p:+(m0.p*k/k0).toFixed(1),c:+(m0.c*k/k0).toFixed(1),f:+(m0.f*k/k0).toFixed(1)}:m0;
+  const chips=[[.5,'½'],[.75,'¾'],[1,'1×'],[1.5,'1½'],[2,'2×']];
+  openSheet(`<h3>Aanpassen</h3><label>Naam</label><input type="text" id="en" value="${esc(e.name)}" style="width:100%;height:52px;border:0;border-radius:14px;background:var(--in);color:var(--tx);font-size:18px;padding:0 16px;margin-bottom:10px">
+  <label>Hoeveelheid</label>
+  <div class="step qstep"><button id="emin" aria-label="Minder">−</button><span class="qv"><input type="text" id="eq" inputmode="decimal" value="${nlnum(v)}" aria-label="Hoeveelheid"><b>${esc(unitTxt())}</b></span><button id="eplus" aria-label="Meer">+</button></div>
+  <div class="seg qchips" id="eqc">${chips.map(([f,l])=>`<button data-f="${f}">${l}</button>`).join('')}</div>
+  <p class="sub" id="eamt" style="margin:-2px 0 10px;font-size:13px"></p>
+  <label>Calorieën</label><input type="number" id="ek" inputmode="numeric" value="${e.kcal}">
   <label>Tijd</label><input type="time" id="et" value="${hm(e.t)}">
   <label>Hoort bij</label><div class="seg four" id="emo">${MOMENTS.map(([k,l])=>`<button data-m="${k}" class="${momentOf(e)===k?'sel':''}">${l}</button>`).join('')}</div>
   <button class="btn" id="eok">Opslaan</button><button class="btn del" id="edel">Verwijderen</button>`);
+  const show=()=>{const m=macOf(kcal);$('eamt').textContent=amtOf()+(m?' · E '+Math.round(m.p)+' g · K '+Math.round(m.c)+' g · V '+Math.round(m.f)+' g':'');
+    [...$('eqc').children].forEach(b=>b.classList.toggle('sel',Math.abs(+b.dataset.f*q0.v-v)<1e-9))};
+  const setV=(n,fromInput)=>{n=Math.round(n*100)/100;if(!(n>0))return;v=n;kcal=Math.round(k0*v/q0.v);manual=false;$('ek').value=kcal;if(!fromInput)$('eq').value=nlnum(v);show()};
+  $('eplus').onclick=()=>{const s=qtyStep({k:q0.k,v});setV(Math.floor(v/s+1e-9)*s+s)};
+  $('emin').onclick=()=>{const s=qtyStep({k:q0.k,v:v-1e-9});const n=Math.ceil(v/s-1e-9)*s-s;if(n>0)setV(n)};
+  $('eq').oninput=()=>setV(parseFloat($('eq').value.replace(',','.')),true);
+  $('eq').onblur=()=>{$('eq').value=nlnum(v)};
+  $('eqc').onclick=ev=>{const b=ev.target.closest('button');if(b)setV(+b.dataset.f*q0.v)};
+  $('ek').oninput=()=>{const k=parseInt($('ek').value);if(k>=0){kcal=k;manual=true;show()}};
+  show();
   let mo=null;
   $('emo').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;mo=b.dataset.m;[...$('emo').children].forEach(x=>x.classList.toggle('sel',x===b))};
-  if(per!=null){
-    const upd=n=>{const f=n/e.count;if(e.m)e.m={p:+(e.m.p*f).toFixed(1),c:+(e.m.c*f).toFixed(1),f:+(e.m.f*f).toFixed(1)};e.count=n;e.kcal=Math.round(per*n);e.amt=(n%1?String(n).replace('.',','):n)+' × '+e.unit+(e.per?' ('+Math.round(n*e.per)+(e.liq?' ml)':' g)'):'');$('ecnt').textContent=e.count+'×';$('eamt').textContent=e.amt;$('ek').value=e.kcal};
-    $('eplus').onclick=()=>upd(e.count+1);
-    $('emin').onclick=()=>{if(e.count>1)upd(e.count-1);else if(e.count>.5)upd(.5)};
-  }
-  $('eok').onclick=()=>{const k=parseInt($('ek').value);if(k>=0){if(e.m&&e.kcal>0&&k!==e.kcal){const f=k/e.kcal;e.m={p:+(e.m.p*f).toFixed(1),c:+(e.m.c*f).toFixed(1),f:+(e.m.f*f).toFixed(1)}}e.kcal=k}const nn=$('en').value.trim();if(nn)e.name=nn;setTime(e,$('et').value);if(mo)e.mo=mo;save('cal.entries',entries);render();closeSheet();backToLog()};
+  $('eok').onclick=()=>{
+    if(v!==q0.v){e.amt=amtOf();if(q0.k==='c')e.count=v;if(q0.k==='f'){e.fx=v;e.bamt=bamt}}
+    if(kcal!==k0){e.kcal=kcal;if(m0)e.m=macOf(kcal)}
+    const nn=$('en').value.trim();if(nn)e.name=nn;setTime(e,$('et').value);if(mo)e.mo=mo;save('cal.entries',entries);render();closeSheet();backToLog()};
   $('edel').onclick=()=>{entries=entries.filter(x=>x!==e);save('cal.entries',entries);render();closeSheet();backToLog();toast(e.name.charAt(0).toUpperCase()+e.name.slice(1)+' verwijderd.',()=>{entries.push(e);save('cal.entries',entries);render()})};
 }
 let sheetT=0;
@@ -368,7 +393,7 @@ $('list').onclick=e=>{
 function momentSheet(k){
   const m=MOMENTS.find(x=>x[0]===k), es=entries.filter(e=>e.d===dkey(day)&&momentOf(e)===k).sort((a,b)=>a.t-b.t), kc=es.reduce((a,e)=>a+e.kcal,0);
   logReturn=false;
-  openSheet(`<h3 style="text-transform:none">${m[1]}</h3><p>${es.length?kc.toLocaleString('nl-NL')+' kcal · '+es.length+' '+(es.length===1?'regel':'regels')+'. Tik op een tijd om die te verzetten, of op een regel om aan te passen.':'Nog niets genoteerd.'}</p>
+  openSheet(`<h3 style="text-transform:none">${m[1]}</h3><p>${es.length?kc.toLocaleString('nl-NL')+' kcal · '+es.length+' '+(es.length===1?'regel':'regels')+'. Tik op een tijd om die te verzetten, of op een regel om de hoeveelheid aan te passen.':'Nog niets genoteerd.'}</p>
   <div id="logrows">${es.map(entryRow).join('')}</div><button class="btn sec2" id="moadd" style="margin-top:14px">${ic('plus')}Iets toevoegen</button>`);
   timeEdits(()=>momentSheet(k));
   $('logrows').onclick=e=>{if(e.target.closest('.tedit'))return;const r=e.target.closest('.row');if(!r)return;logReturn=()=>momentSheet(k);edit(+r.dataset.id)};
@@ -376,7 +401,7 @@ function momentSheet(k){
 }
 function logSheet(){
   logReturn=false;
-  openSheet(`<h3 style="text-transform:none">Dagverloop</h3><p>${esc($('dayname').textContent)} · ${esc($('daydate').textContent)}. Tik op een tijd om die te verzetten, of op een regel om aan te passen.</p><div id="logrows">${logRows.map(r=>r.h).join('')}</div>`);
+  openSheet(`<h3 style="text-transform:none">Dagverloop</h3><p>${esc($('dayname').textContent)} · ${esc($('daydate').textContent)}. Tik op een tijd om die te verzetten, of op een regel om de hoeveelheid aan te passen.</p><div id="logrows">${logRows.map(r=>r.h).join('')}</div>`);
   timeEdits(logSheet);
   $('logrows').onclick=e=>{if(e.target.closest('.tedit'))return;const r=e.target.closest('.row');if(!r)return;logReturn=true;
     if(r.dataset.k==='e')edit(+r.dataset.id);else if(r.dataset.k==='w')workoutSheet(workouts.find(w=>w.id===+r.dataset.id));else if(r.dataset.k==='p')planSheet()};
