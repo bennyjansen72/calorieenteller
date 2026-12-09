@@ -1,4 +1,4 @@
-const APP_VERSION='4.20.0';
+const APP_VERSION='4.21.0';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -311,7 +311,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();pendin
 let tt;
 // melding onderin; alleen met undo erbij staat er een knop Ongedaan
 // toast(tekst, actie, knoptekst): de knop verschijnt alleen als er een actie is; standaard is dat Ongedaan
-function toast(msg,undo,label){ $('toasttxt').textContent=msg; undoFn=undo||null; $('undo').hidden=!undoFn; $('undo').textContent=label||'Ongedaan'; $('toast').classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>{$('toast').classList.remove('show');undoFn=null},undoFn?9000:4500); }
+// Ongedaan staat 1 seconde in beeld; een andere knop (zoals Prijs) 9 seconden, een gewone melding 4,5
+function toast(msg,undo,label){ $('toasttxt').textContent=msg; undoFn=undo||null; $('undo').hidden=!undoFn; $('undo').textContent=label||'Ongedaan'; $('toast').classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>{$('toast').classList.remove('show');undoFn=null},!undoFn?4500:label?9000:1000); }
 $('undo').onclick=()=>{const f=undoFn;undoFn=null;$('toast').classList.remove('show');if(f)f()};
 
 // ---------- render ----------
