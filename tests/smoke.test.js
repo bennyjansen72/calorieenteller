@@ -62,6 +62,7 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   const after=(await p.textContent('#total')).replace(/\D/g,'');
   assert.strictEqual(+after-+before,553,'twee porties getypt');
   await p.click('#undo');assert.strictEqual((await p.textContent('#total')).replace(/\D/g,''),before,'ongedaan maken');await send('twee porties pannenkoeken');
+  await p.waitForTimeout(1400);assert(!(await p.isVisible('#toast.show')),'Ongedaan verdwijnt na 1 seconde');
   await p.reload();await p.click('#tab-recipes');assert(await p.isVisible('.rtile:has-text("Pannenkoeken")'),'recept bewaard als tegel');
   await p.reload();assert(await p.isVisible('#rq'),'tab blijft open na herladen');
   await p.fill('#rq','xyz');assert(await p.isVisible('text=Geen recept gevonden'),'zoeken zonder resultaat');
