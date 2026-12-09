@@ -295,5 +295,5 @@ async function readReceipt(file,st,opts){
   return best;
 }
 
-window.bonScan={readReceipt,prepReceipt,findPaper,rowsOf,_toCanvas:toCanvas,_loadGray:loadGray};
+window.bonScan={readReceipt,strips,prepReceipt,findPaper,rowsOf,_toCanvas:toCanvas,_loadGray:loadGray};
 })();

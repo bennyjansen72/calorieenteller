@@ -274,9 +274,9 @@ function drawMain(o={}){
   openPage(`${pageHead({back:'Start',title:'Kassabonnen'})}
   <h1 class="ptitle">Kassabonnen</h1>
   <p class="pmeta">Scan je bon, verbeter wat niet goed gelezen is, en zie of een aanbieding echt goedkoper is.</p>
-  <div class="card bn-scan"><div class="pbtn"><button class="pri" id="bncam">${ic('camera')}Bon scannen</button><button id="bnlib">${ic('image')}Kies foto</button></div>
+  <div class="card bn-scan"><div class="pbtn"><button class="pri" id="bncam">${ic('camera')}Bon scannen</button><button id="bnlib">${ic('image')}Kies foto</button><button id="bnpdf">${ic('file')}PDF lezen</button></div>
     <button class="lnk bn-self" id="bnself">Of typ een bon zelf in</button><p class="sub" id="bnstat"></p></div>
-  <input type="file" id="bnf1" accept="image/*" capture="environment" hidden><input type="file" id="bnf2" accept="image/*" hidden>
+  <input type="file" id="bnf1" accept="image/*" capture="environment" hidden><input type="file" id="bnf2" accept="image/*" hidden><input type="file" id="bnf4" accept="application/pdf,.pdf" hidden>
   ${window.aanbod?`<div class="card lrows"><button class="lrow" id="bnao"><span class="lic" style="--c:#ff9500">${ic('tag')}</span><span class="t">Aanbiedingen<small>${esc(aanbod.summary())}</small></span>${ic('chevR','ch')}</button></div>`:''}
   <div class="card bn-chk"><b>${ic('tag')}Aanbieding checken</b><div class="mk-r"><input type="search" id="bnq" placeholder="Welk product? bijv. halfvolle melk" enterkeyhint="search" autocomplete="off"></div><div id="bnqr"></div>
     <button class="lnk" id="bnmkt">${ic('barcode')}Of scan de streepjescode</button></div>
@@ -288,6 +288,7 @@ function drawMain(o={}){
   $('rback').onclick=()=>showTab('home',{anim:'pop'});
   $('bncam').onclick=()=>$('bnf1').click(); $('bnlib').onclick=()=>$('bnf2').click();
   $('bnf1').onchange=()=>scan($('bnf1').files[0]); $('bnf2').onchange=()=>scan($('bnf2').files[0]);
+  $('bnpdf').onclick=()=>$('bnf4').click(); $('bnf4').onchange=()=>scan($('bnf4').files[0]);
   $('bnself').onclick=()=>edit({id:'',s:'',d:dkey(new Date()),tot:null,l:[{n:'',o:'',q:1,p:null,k:0,e:''}]},'');
   $('bnmkt').onclick=()=>{ if(window.markt) markt.open() };
   if($('bnao')) $('bnao').onclick=()=>aanbod.open({from:'bon'});
@@ -348,12 +349,15 @@ async function shrink(file){
 const blankLine=()=>({n:'',o:'',q:1,p:null,k:0,e:''});
 // leest een foto; geeft {r, strips, image} of null (en zet zelf de melding)
 async function readPhoto(f,st){
-  st('Bon lezen… De eerste keer laadt de app de Nederlandse taaldata.');
+  const pdf=window.pdfBon&&pdfBon.isPdf(f);
+  st(pdf?'PDF lezen…':'Bon lezen… De eerste keer laadt de app de Nederlandse taaldata.');
   try{
-    const o=await bonScan.readReceipt(f,st,{alias:aliasOf});
+    const o=pdf?await pdfBon.readPdf(f,st,{alias:aliasOf}):await bonScan.readReceipt(f,st,{alias:aliasOf});
+    if(pdf&&!o.r.l.length&&o.r.tot==null){ st('In deze PDF kon ik geen regels met prijzen vinden. Is het wel een kassabon? Je kunt de bon ook zelf intypen.'); return null }
     if(!o.r.l.length&&o.r.tot==null){ st('Ik kon geen regels met prijzen lezen. Leg de bon plat op een donkere ondergrond, in goed licht, en fotografeer recht van boven. Of typ de bon zelf in.'); return null }
     return o;
-  }catch(e){ console.error(e); if(typeof ocrNl!=='undefined') ocrNl=null; st('Lezen is niet gelukt. De eerste keer heb je internet nodig. Probeer het opnieuw of typ de bon zelf in.'); return null }
+  }catch(e){ console.error(e); if(pdf&&e&&/password/i.test(e.name||'')){ st('Deze PDF is beveiligd met een wachtwoord. Die kan ik niet openen.'); return null }
+    if(typeof ocrNl!=='undefined') ocrNl=null; st(pdf?'Deze PDF kon ik niet lezen. De eerste keer heb je internet nodig. Probeer het opnieuw of typ de bon zelf in.':'Lezen is niet gelukt. De eerste keer heb je internet nodig. Probeer het opnieuw of typ de bon zelf in.'); return null }
 }
 function scanNote(r){
   const c=r.chk||{}, n=r.l.length, base=`Ik las ${n} ${n===1?'regel':'regels'}${r.s?' van '+r.s:''}.`;
@@ -362,12 +366,12 @@ function scanNote(r){
   return base+' De optelling klopt nog niet met de bon: kijk vooral naar de gemarkeerde regels.';
 }
 async function scan(f){
-  $('bnf1').value=''; $('bnf2').value=''; if(!f) return;
+  $('bnf1').value=''; $('bnf2').value=''; if($('bnf4')) $('bnf4').value=''; if(!f) return;
   const st=t=>{const e=$('bnstat'); if(e) e.textContent=t};
   const o=await readPhoto(f,st); if(!o) return;
   const r=o.r;
   edit({id:'',s:r.s,d:r.d||dkey(new Date()),tot:r.tot,l:r.l.length?r.l:[blankLine()]},o.image||await shrink(f).catch(()=>''),scanNote(r),
-    {strips:o.strips,sub:r.sub,cnt:r.cnt,vd:r.vd,text:o.text,fixes:(r.chk&&r.chk.fixes||[]).length});
+    {strips:o.strips,sub:r.sub,cnt:r.cnt,vd:r.vd,text:o.text,src:o.src,fixes:(r.chk&&r.chk.fixes||[]).length});
 }
 
 // ---------- bon bekijken en verbeteren ----------
@@ -387,7 +391,7 @@ function edit(b,img,note,x){
   <h2 class="bn-h">Regels <small id="bncount"></small></h2>
   <div id="bnrows"></div>
   <div class="bn-adds"><button class="btn sec2" id="bnadd">${ic('plus')}Regel toevoegen</button>
-  ${isNew&&x.text!=null?`<button class="btn sec2" id="bnmore">${ic('camera')}Volgend stuk van de bon scannen</button><input type="file" id="bnf3" accept="image/*" hidden><p class="sub" id="bnstat2"></p>`:''}</div>
+  ${isNew&&x.text!=null&&x.src!=='pdf'?`<button class="btn sec2" id="bnmore">${ic('camera')}Volgend stuk van de bon scannen</button><input type="file" id="bnf3" accept="image/*" hidden><p class="sub" id="bnstat2"></p>`:''}</div>
   <div class="card bn-tot" id="bntots"><div><span>Artikelen</span><b id="bnitems"></b></div><div id="bndiscr"><span>Korting en statiegeld terug</span><b id="bndisc"></b></div>
     <div class="bn-sum"><span>Opgeteld</span><b id="bnsum"></b></div><div><span>Totaal op de bon</span><input type="text" inputmode="decimal" id="bntot" value="${fm(b.tot)}" placeholder="—"></div><p id="bnwarn"></p></div>
   <button class="btn" id="bnsave2">Bon bewaren</button>
