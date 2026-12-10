@@ -1,4 +1,4 @@
-const APP_VERSION='4.21.0';
+const APP_VERSION='4.22.0';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -567,7 +567,7 @@ function productsSheet(q0){
   const draw=()=>{
     const q=norm($('pq').value), all=prodCat();
     list=all.filter(p=>prodRank(p.n,q)<9).sort((a,b)=>prodRank(a.n,q)-prodRank(b.n,q)||(!!b.x-!!a.x));
-    $('pres').innerHTML=!all.length?`<div class="pempty"><b>Nog geen producten</b><p class="sub">Scan een kassabon, of voeg in de Supermarkt-scan een product toe aan Producten. Dan kun je het hier kiezen.</p></div>`
+    $('pres').innerHTML=!all.length?`<div class="pempty"><b>Nog geen producten</b><p class="sub">Scan een kassabon, of voeg in de Scanner een product toe aan Producten. Dan kun je het hier kiezen.</p></div>`
       :!list.length?`<p class="sub" style="margin-top:12px">Niets gevonden in je producten. Typ het in de balk onderin, dan zoek ik het in de ingebouwde lijst.</p>`
       :list.slice(0,60).map((p,i)=>`<div class="mealrow prow" data-i="${i}"><div class="t"><b>${esc(p.n)}</b><span>${p.bought?p.bought+'× gekocht'+(p.s?' · '+esc(p.s):''):'Gescand'}</span></div><span class="k">${p.x&&p.x.v.kcal!=null?(p.x.est?'± ':'')+Math.round(p.x.v.kcal)+' <small>kcal/100</small>':'<small>kcal onbekend</small>'}</span></div>`).join('');
   };

@@ -78,7 +78,7 @@ function renderMe(){
   $('m4').onclick=()=>$('m4f').click(); $('m4f').onchange=()=>{if($('m4f').files[0])importData($('m4f').files[0])};
 }
 
-// ---------- het beginscherm: grote balken naar Boodschappen, Recepten en Calorieën, daaronder Supermarkt en (als laatste) Kassabonnen ----------
+// ---------- het beginscherm: grote balken naar Boodschappen, Recepten en Calorieën, daaronder Scanner en (als laatste) Kassabonnen ----------
 function renderHome(){
   const h=new Date().getHours(), hi=h<6?'Goedenacht':h<12?'Goedemorgen':h<18?'Goedemiddag':'Goedenavond';
   const sm=load('cal.samen',null), nl=n=>Math.round(n).toLocaleString('nl-NL');
@@ -93,7 +93,7 @@ function renderHome(){
   ${bar('hrec','rec','book','Recepten',recipes.length?recipes.length+(recipes.length===1?' recept':' recepten')+(nf?' · '+nf+' favoriet':''):'Voeg je eerste recept toe')}
   ${bar('hcal','cal','flame','Calorieën',G?nl(eaten)+' van '+nl(G.g)+' kcal vandaag':nl(eaten)+' kcal gegeten vandaag',G?`<i class="hprog"><i style="width:${pct}%"></i></i>`:'')}
   </div>
-  <button class="hmkt" id="hmkt"><span class="hbi">${ic('barcode')}</span><span class="hbt"><b>Supermarkt</b><span>Scan een product en zie wat erin zit</span></span>${ic('chevR','hbc')}</button>
+  <button class="hmkt" id="hmkt"><span class="hbi">${ic('barcode')}</span><span class="hbt"><b>Scanner</b><span>Scan een product en zie wat erin zit</span></span>${ic('chevR','hbc')}</button>
   <button class="hmkt hbon" id="hbon"><span class="hbi">${ic('scan')}</span><span class="hbt"><b>Kassabonnen</b><span>${nb?nb+(nb===1?' bon':' bonnen')+' · ':''}${window.aanbod?esc(aanbod.summary()):'Scan je bon en check aanbiedingen'}</span></span>${ic('chevR','hbc')}</button>`;
   $('hmkt').onclick=()=>markt.open();
   $('hbon').onclick=()=>{ if(window.bon) bon.open() };
