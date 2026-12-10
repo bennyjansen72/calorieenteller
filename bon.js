@@ -387,8 +387,8 @@ function drawList(){
       if(!p.obs.length) return `<button class="lrow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small>Gescand, nog niet op een bon</small>${kc(p)}</span>${ic('chevR','ch')}</button>`;
       const o=p.obs[0],b=median(p.obs.map(x=>x.r));
       return `<button class="lrow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small>${p.obs.length}× gekocht · laatst ${eur(o.paid)}${o.e?'/kg':''}${!o.e&&o.per?' ('+perTxt(o.upaid,o.per)+')':''}${o.s?' bij '+esc(o.s):''}</small>${kc(p)}</span><span class="v">${eur(b)}</span>${ic('chevR','ch')}</button>`}).join('')}</div>
-      <p class="note">Rechts staat de normale prijs: het midden van wat je ervoor betaalde zonder korting. Groen is de voedingswaarde per 100 g of ml; ± is een schatting. Scan je een product in de Supermarkt-scan, dan kun je het met voedingswaarden aan deze lijst toevoegen.</p>`
-      :'<div class="card emptyst"><b>Nog geen producten</b><p>Scan een bon, dan zie je hier per product wat het kostte. Of voeg een gescand product toe vanuit de Supermarkt-scan.</p></div>';
+      <p class="note">Rechts staat de normale prijs: het midden van wat je ervoor betaalde zonder korting. Groen is de voedingswaarde per 100 g of ml; ± is een schatting. Scan je een product in de Scanner, dan kun je het met voedingswaarden aan deze lijst toevoegen.</p>`
+      :'<div class="card emptyst"><b>Nog geen producten</b><p>Scan een bon, dan zie je hier per product wat het kostte. Of voeg een gescand product toe vanuit de Scanner.</p></div>';
     box.onclick=e=>{const b=e.target.closest('button[data-k]'); if(!b) return; const p=ps.find(x=>x.k===b.dataset.k); if(p) productPage({name:p.n,key:p.k})};
     return;
   }
