@@ -1,6 +1,6 @@
 // ---------- Kassabonnen: bon scannen, verbeteren, prijzen per product bijhouden en aanbiedingen checken ----------
 // De bon wordt op de telefoon gelezen (zelfde Nederlandse tekstherkenning als bij recepten inscannen) en daarna kun je alles verbeteren.
-// Prijzen blijven op je telefoon (cal.bonnen). Ter vergelijking haalt de app gratis open prijsdata op:
+// Bonnen en prijzen staan in cal.bonnen en worden gedeeld met je huishouden (samen.js); de foto van de bon blijft op je telefoon. Ter vergelijking haalt de app gratis open prijsdata op:
 //  - Open Prices (Open Food Facts): prijzen van precies hetzelfde product, op streepjescode;
 //  - Checkjebon: de huidige prijzen van vrijwel alle Nederlandse supermarkten, op naam (één bestand, alleen als je daarom vraagt).
 // Gebruikt app.js ($, esc, norm, ic, toast, load, save, dkey, rid), nav.js (openPage, pageHead, showTab),
@@ -15,7 +15,7 @@ const OP_URL='https://prices.openfoodfacts.org/api/v1/prices';
 let bonnen=load('cal.bonnen',[]);      // {id,s:winkel,d:'jjjj-mm-dd',tot:bedrag op de bon,img,t,l:[{n:naam,o:gelezen tekst,q:aantal,p:regelprijs,k:korting,e:'kg'|'',m:inhoud pak,u:'g'|'ml',st:stuks per pak}]}
 let alias=load('cal.bonalias',{});     // gelezen tekst (genormaliseerd) -> jouw naam, of {n:naam,m,u,st} met de inhoud die je invulde
 let view='bon', cj=null, cjBusy=null;
-const saveBon=()=>{try{save('cal.bonnen',bonnen);save('cal.bonalias',alias)}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol.')}};
+const saveBon=()=>{try{save('cal.bonnen',bonnen);save('cal.bonalias',alias)}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol.')} sharePush('bonnen'); sharePush('bonalias')};
 const r2=n=>Math.round(n*100)/100;
 const money=v=>{const n=parseFloat(String(v==null?'':v).replace(/\s/g,'').replace(',','.'));return isNaN(n)?null:n};
 const fm=n=>n==null||isNaN(n)?'':Number(n).toFixed(2).replace('.',',');
@@ -87,7 +87,18 @@ function products(){
 // Een product dat je scant maar nog niet kocht, staat ook in Producten. Eén streepjescode hoort bij één product (geen dubbelen).
 let nut=load('cal.prodnut',{});
 const NROWS=[['kcal','Energie','kcal'],['fat','Vet','g'],['sat','waarvan verzadigd','g',1],['carb','Koolhydraten','g'],['sug','waarvan suikers','g',1],['fib','Vezels','g'],['prot','Eiwit','g'],['salt','Zout','g']];
-const saveNut=()=>{try{save('cal.prodnut',nut)}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol.')}};
+const saveNut=()=>{try{save('cal.prodnut',nut)}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol.')} sharePush('prodnut')};
+// ---------- delen met het huishouden (samen.js): Producten, bonnen en geleerde namen zijn van iedereen ----------
+// De foto van een bon blijft op de telefoon die hem scande; de regels, prijzen en voedingswaarden gaan mee.
+// Eén streepjescode = één product, ook als twee mensen hem scannen: bij het samenvoegen telt de code.
+function redrawShared(){ try{ if(location.hash==='#bonnen'&&$('bnview')&&!leaveGuard&&!typing()) drawMain({keep:true}) }catch(e){} }
+shareMap('prodnut',()=>nut,m=>{ nut=m; try{save('cal.prodnut',m)}catch(e){} redrawShared() },
+  {key:i=>i.v&&i.v.code?'c:'+i.v.code:i.id, newer:(a,b)=>((a.v&&a.v.t)||0)>((b.v&&b.v.t)||0)});
+shareMap('bonalias',()=>alias,m=>{ alias=m; try{save('cal.bonalias',m)}catch(e){} });
+window.SHARED.bonnen={local:['img'], key:b=>[b.s,b.d,b.tot,(b.l||[]).length].join('|'), get:()=>bonnen,
+  set:items=>{ const had=new Map(bonnen.map(b=>[b.id,b]));
+    const nb=items.map(i=>{ const o=had.get(i.id); return o&&o.img?{...i,img:o.img}:i });
+    if(canon(nb)===canon(bonnen)) return; bonnen=nb; try{save('cal.bonnen',bonnen)}catch(e){} redrawShared() }};
 const nv=v=>v==null||v===''||isNaN(v)?null:+v;
 const fmtN=(v,u)=>v==null?'–':(u==='kcal'?String(Math.round(v)):(v<1&&v>0?String(Math.round(v*100)/100):v<10?String(Math.round(v*10)/10):String(Math.round(v))).replace('.',',')+' '+u);
 const scanName=p=>[p.brand,p.name].filter(Boolean).join(' ')||'Product '+p.code;
@@ -339,7 +350,7 @@ function drawMain(o={}){
     <button class="lnk" id="bnmkt">${ic('barcode')}Of scan de streepjescode</button></div>
   <div class="segc" id="bnview"><button data-v="bon" class="${view==='bon'?'on':''}">Bonnen<span>${bonnen.length?' '+bonnen.length:''}</span></button><button data-v="prod" class="${view==='prod'?'on':''}">Producten<span>${ps.length?' '+ps.length:''}</span></button><button data-v="win" class="${view==='win'?'on':''}">Per winkel</button></div>
   <div id="bnlist"></div>
-  <p class="note">${bonnen.length?'Samen '+eur(spent)+' op '+bonnen.length+(bonnen.length===1?' bon':' bonnen')+'. ':''}Bonnen en prijzen blijven op je telefoon.<br>
+  <p class="note">${bonnen.length?'Samen '+eur(spent)+' op '+bonnen.length+(bonnen.length===1?' bon':' bonnen')+'. ':''}${window.samen&&samen.on?'Bonnen, prijzen en producten deel je met '+esc(samen.name||'je huishouden')+'. De foto van een bon blijft op de telefoon die hem scande.':'Bonnen en prijzen blijven op je telefoon.'}<br>
   Winkelprijzen: ${info?'Checkjebon, '+info.s+' winkels, bijgewerkt '+new Date(info.t).toLocaleDateString('nl-NL',{day:'numeric',month:'long'})+'. ':'nog niet opgehaald. '}<button class="lnk" id="bncj">${info?'Bijwerken':'Ophalen'}</button></p>`,{tab:'home',keep:o.keep,back:o.back});
   try{history.replaceState(null,'',location.pathname+location.search+'#bonnen')}catch(e){}
   $('rback').onclick=()=>showTab('home',{anim:'pop'});
@@ -616,5 +627,6 @@ window.bon={open,storeTable,storeCsv,parseReceipt,verdict,priceCheck,score,sizeO
   cjLoad:()=>cjGet(false),cjFetch:()=>cjGet(true),cjFind:(q,z)=>cjFind(q,z),cjReady:()=>!!cj,cjInfo,
   names:()=>products().map(p=>p.n),
   catalog:()=>listProducts().map(p=>{const o=p.obs[0], q=(nut[p.k]&&nut[p.k].qty)||''; return {k:p.k,n:p.n,bought:p.obs.length,s:o?o.s:'',x:nutOf(p.n),liq:/\d\s*(ml|cl|dl|l|liter)\b/i.test(q)||!!(o&&o.u==='ml')}}),nutOf,nutName,nutAdd,nutAddAll,nutSync,nutLinked,matches:n=>products().map(p=>({n:p.n,sc:score(n,p.n)})).filter(x=>x.sc>=.5).sort((a,b)=>b.sc-a.sc).slice(0,3).map(x=>x.n),aliasOf:o=>alias[pk(o)],_data:()=>({bonnen,alias})};
-if(location.hash==='#bonnen') setTimeout(open,0);
+// pas openen als alle scripts er zijn (anders kan openPage uit nav.js nog ontbreken)
+if(location.hash==='#bonnen') addEventListener('DOMContentLoaded',()=>setTimeout(open,0));
 })();

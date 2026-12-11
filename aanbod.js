@@ -4,7 +4,8 @@
 // Staat iets op je boodschappenlijst dat in de aanbieding is, dan zie je dat op de lijst. De check of het een echte aanbieding is
 // vergelijkt met je eigen bonnen en de winkelprijzen van Checkjebon (bon.js). Als de winkelprijzen worden bijgewerkt,
 // kijkt de app ook of iets dat je vaak koopt in een winkel goedkoper is geworden (prijsdaling).
-// Alles blijft op je telefoon: cal.aanbod (aanbiedingen), cal.aanbodalias (verbeterde namen), cal.cjwatch en cal.cjdrops (prijsdalingen).
+// Opslag: cal.aanbod (aanbiedingen) en cal.aanbodalias (verbeterde namen) worden gedeeld met je huishouden (samen.js, foto's blijven op je telefoon);
+// cal.cjwatch en cal.cjdrops (prijsdalingen) blijven op je telefoon.
 // Online aanbiedingen (v4.13): de folders van de supermarkten vooraf, via PrijsProfeet en Firebase (aanbodnet.js, samen.js).
 // Bewaard in de cache van de app (cal-aanbodnet), je winkels in cal.aanbodnetwinkels. Op elk scherm met die data staat de bron.
 // Gebruikt app.js ($, esc, norm, ic, toast, load, save, dkey), nav.js (openPage, pageHead, showTab), shop.js (shop, shopAdd, saveShop, stash),
@@ -17,7 +18,13 @@ let offers=load('cal.aanbod',[]);        // {id,s,n,o,d,z:{m,u,st},a:{t,n,p,b,f,
 let oalias=load('cal.aanbodalias',{});    // gelezen naam (genormaliseerd) -> jouw naam
 let watch=load('cal.cjwatch',{});         // winkel|product -> {p: laatst geziene prijs, t}
 let drops=load('cal.cjdrops',[]);         // {k,s,n,z,was,now,q (jouw product),t}
-const saveAll=()=>{ try{ save('cal.aanbod',offers); save('cal.aanbodalias',oalias) }catch(e){ toast('Opslaan lukt niet: de opslag van je telefoon is vol.') } };
+const saveAll=()=>{ try{ save('cal.aanbod',offers); save('cal.aanbodalias',oalias) }catch(e){ toast('Opslaan lukt niet: de opslag van je telefoon is vol.') } sharePush('aanbod'); sharePush('aanbodalias') };
+// delen met het huishouden (samen.js): de aanbiedingen en verbeterde namen; de foto blijft op de telefoon die hem maakte
+shareMap('aanbodalias',()=>oalias,m=>{ oalias=m; try{save('cal.aanbodalias',m)}catch(e){} });
+window.SHARED.aanbod={local:['img'], key:o=>[o.s,norm(o.n||''),o.end||''].join('|'), get:()=>offers,
+  set:items=>{ const had=new Map(offers.map(o=>[o.id,o]));
+    const no=items.map(i=>{ const o=had.get(i.id); return o&&o.img?{...i,img:o.img}:i });
+    if(canon(no)===canon(offers)) return; offers=no; try{save('cal.aanbod',offers)}catch(e){} if(!leaveGuard&&!typing()) redraw() }};
 const r2=n=>Math.round(n*100)/100;
 const money=v=>{ const n=parseFloat(String(v==null?'':v).replace(/[€\s]/g,'').replace(',','.')); return isNaN(n)?null:n };
 const fm=n=>n==null||isNaN(n)?'':Number(n).toFixed(2).replace('.',',');
@@ -162,7 +169,7 @@ function drawMain(o={}){
       <button class="ao-add" data-drop="${esc(d.k)}" aria-label="Bewaar als aanbieding">${ic('plus')}</button></div>`).join('')
     :`<p class="ao-empty">${Object.keys(watch).length?'Geen prijsdalingen gevonden bij de producten op je lijst en van je bonnen.':'Nog niet gemeten. Ik onthoud de winkelprijzen van je boodschappen en producten van je bonnen, en meld het als er een duidelijk goedkoper wordt.'}</p>`}
     <button class="btn sec2" id="aocj">${ic('down')}${info?'Winkelprijzen bijwerken':'Winkelprijzen ophalen'}</button></div>
-  <p class="note">Aanbiedingen en foto's blijven op je telefoon. Prijsdalingen komen uit de open winkelprijzen van Checkjebon${info?' (bijgewerkt '+new Date(info.t).toLocaleDateString('nl-NL',{day:'numeric',month:'long'})+')':''}. Of een aanbieding echt is, vergelijk ik met je eigen bonnen en die winkelprijzen.</p>`,{tab:from==='shop'?'shop':'home',keep:o.keep,back:o.back});
+  <p class="note">${window.samen&&samen.on?'Aanbiedingen deel je met '+esc(samen.name||'je huishouden')+'; foto\'s blijven op je telefoon.':'Aanbiedingen en foto\'s blijven op je telefoon.'} Prijsdalingen komen uit de open winkelprijzen van Checkjebon${info?' (bijgewerkt '+new Date(info.t).toLocaleDateString('nl-NL',{day:'numeric',month:'long'})+')':''}. Of een aanbieding echt is, vergelijk ik met je eigen bonnen en die winkelprijzen.</p>`,{tab:from==='shop'?'shop':'home',keep:o.keep,back:o.back});
   try{history.replaceState(null,'',location.pathname+location.search+'#aanbod')}catch(e){}
   $('rback').onclick=back;
   $('aocam').onclick=()=>$('aof1').click(); $('aolib').onclick=()=>$('aof2').click();
@@ -526,5 +533,5 @@ window.aanbod={open,chip,banner,summary,cjUpdate,srcLine,
 netCacheLoad();
 setTimeout(()=>netMaybe(),2500);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) netMaybe() });
-if(location.hash==='#aanbod') setTimeout(()=>open({from:'home'}),0);
+if(location.hash==='#aanbod') addEventListener('DOMContentLoaded',()=>setTimeout(()=>open({from:'home'}),0));
 })();
