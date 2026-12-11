@@ -1,7 +1,7 @@
 rules_version = '2';
 // Beveiligingsregels voor "Samen delen" in de Calorieënteller.
 // Plak dit in de Firebase-console bij Firestore Database > Regels en klik op Publiceren.
-// Alleen leden van een huishouden kunnen de gedeelde recepten en lijsten lezen of wijzigen.
+// Alleen leden van een huishouden kunnen de gedeelde recepten, lijsten, producten, kassabonnen en aanbiedingen lezen of wijzigen.
 // Wat je eet, je gewicht en je profiel komen nooit online: die staan alleen op je telefoon.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -56,6 +56,9 @@ service cloud.firestore {
       // automatische back-ups: per dag een overzicht (backups) en de inhoud in stukken van hooguit 1 MB (backupdata)
       match /backups/{id} { allow read, write: if isMember(hid); }
       match /backupdata/{id} { allow read, write: if isMember(hid); }
+      // gedeelde onderdelen die met d_ beginnen (sinds 4.23): d_prodnut (Producten met voedingswaarde), d_bonnen (kassabonnen),
+      // d_bonalias, d_aanbod, d_aanbodalias en d_aisle. Een nieuw gedeeld onderdeel met d_ ervoor heeft geen nieuwe regels nodig.
+      match /{coll}/{id} { allow read, write: if coll.matches('d_[a-z]+') && isMember(hid); }
     }
   }
 }

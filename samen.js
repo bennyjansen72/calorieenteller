@@ -1,6 +1,7 @@
 // ---------- Samen delen: de recepten, de boodschappenlijst en de Stash delen met je huishouden, via Firebase ----------
 // Draait als module na de gewone scripts. Firebase wordt pas geladen als je het delen gebruikt of het scherm opent,
 // dus wie niet deelt, merkt er niets van en de app blijft zonder internet werken zoals altijd.
+// Sinds 4.23 ook de Producten, de kassabonnen en de aanbiedingen (zie XK hieronder).
 // Gebruikt helpers uit app.js ($, esc, ic, load, save, toast, openSheet, closeSheet), nav.js (openPage, pageHead, showTab,
 // renderMe, tab), shop.js (shop, stash, applyRemote, canon, norm), recipes.js (recipes, safeImg) en fotos.js (IMG, isRef,
 // imgsReady, imgKeep). Wat je eet, je gewicht en je profiel gaan nooit online.
@@ -16,6 +17,15 @@ const CONFIG={
 };
 const EMU=window.SAMEN_EMU||null;      // alleen in de tests: de lokale Firebase-emulator
 const KINDS=['shop','stash','recipes'];
+// Sinds 4.23 ook gedeeld: de Producten met voedingswaarde, de kassabonnen, de geleerde namen van bonnen en aanbiedingen,
+// de zelf gescande aanbiedingen en je keuze van afdeling. Elk onderdeel meldt zich aan in window.SHARED[k] (bon.js, aanbod.js, shop.js):
+//   get(): de items [{id,...}], set(items): wat gedeeld is overnemen, key(item): om dezelfde te herkennen bij het samenvoegen,
+//   local: velden die alleen op deze telefoon blijven (foto's van bonnen en aanbiedingen), newer(a,b): bij dezelfde id, gaat a voor b?
+// Ze staan in Firebase in households/{hid}/d_<naam>. Wat je eet, je gewicht en je sport blijven altijd alleen op je telefoon.
+const XK=['prodnut','bonnen','bonalias','aanbod','aanbodalias','aisle'];
+const ALL=KINDS.concat(XK), isX=k=>XK.includes(k), col=k=>isX(k)?'d_'+k:k;
+const reg=k=>window.SHARED&&window.SHARED[k]||null;
+let xErr=null;   // Firebase weigert de nieuwe onderdelen (beveiligingsregels nog niet bijgewerkt): de rest werkt gewoon door
 let U=null, S=null, auth=null, db=null, booting=null, user=null;
 let st=load('cal.samen',null);         // bij welk huishouden deze telefoon hoort: {hid,name,uid,me,owner,ownerUid,invite,n}
 let invite=load('cal.invite',null);    // een uitnodiging uit een link: {hid,code,name}
@@ -23,22 +33,23 @@ let invite=load('cal.invite',null);    // een uitnodiging uit een link: {hid,cod
 // Beide staan ook in de opslag van de telefoon, zodat er niets verloren gaat als de app zonder bereik wordt afgesloten.
 const unsub={}, ready={}, pend={};
 let base=load('cal.sbase',{}), pendW=load('cal.spend',{});
-KINDS.forEach(k=>{base[k]=base[k]||{}; pendW[k]=pendW[k]||{}});
+ALL.forEach(k=>{base[k]=base[k]||{}; pendW[k]=pendW[k]||{}});
 // foto's van recepten staan los in photos/{id}: pendP = wat nog online moet ('up') of daar weg moet ('del')
 let pendP=load('cal.sphoto',{});
 const saveSync=()=>{try{save('cal.sbase',base);save('cal.spend',pendW)}catch(e){}};
 const savePQ=()=>{try{save('cal.sphoto',pendP)}catch(e){}};
-const resetSync=()=>{KINDS.forEach(k=>{base[k]={};pendW[k]={}});pendP={};saveSync();savePQ()};
+const resetSync=()=>{ALL.forEach(k=>{base[k]={};pendW[k]={}});pendP={};saveSync();savePQ()};
 let merge=null, members=[], unsubM=null, unsubH=null, mine=null, busy=false, live=false, hiddenAt=0, oN=0;
 // automatische back-ups (zie onder): de lijst met back-ups, of de fout als Firebase ze (nog) weigert
 let bks=null, bkErr=null, unsubB=null, bkBusy=false, bkTimer=null;
 
 const setSt=v=>{st=v; if(v) save('cal.samen',v); else {localStorage.removeItem('cal.samen'); resetSync()}};
 const setInvite=v=>{invite=v; if(v) save('cal.invite',v); else localStorage.removeItem('cal.invite')};
-const listOf=k=>k==='shop'?shop:k==='stash'?stash:recipes;
+const listOf=k=>isX(k)?(reg(k)?reg(k).get():[]):k==='shop'?shop:k==='stash'?stash:recipes;
 // wat er van een recept gedeeld wordt: alles behalve de oude favoriet van alleen deze telefoon; foto's alleen als verwijzing ('idb:<id>').
 // De favorieten per persoon (fv: {uid: naam}) gaan wel mee, zodat iedereen ziet wat bij wie hoort.
 function rep(k,i){
+  if(isX(k)){ const L=reg(k)&&reg(k).local; if(!L) return i; const o={...i}; L.forEach(f=>delete o[f]); return o }
   if(k!=='recipes') return i;
   const o={...i}; delete o.fav;
   if(!isRef(o.img)) delete o.img;
@@ -87,6 +98,10 @@ function start(){
   const m=merge; stop(); merge=m;
   const path=['households',st.hid];
   KINDS.forEach(k=>{ unsub[k]=S.onSnapshot(S.collection(db,...path,k),{includeMetadataChanges:true},snap=>onSnap(k,snap),lost) });
+  // de nieuwe onderdelen niet via lost(): zijn de beveiligingsregels nog niet bijgewerkt, dan blijft alles daarvan gewoon op de telefoon
+  xErr=null;
+  XK.forEach(k=>{ if(!reg(k)) return; unsub[k]=S.onSnapshot(S.collection(db,...path,col(k)),{includeMetadataChanges:true},snap=>{ if(xErr){xErr=null;paint()} onSnap(k,snap) },
+    e=>{ console.warn('samen: '+k,e&&e.code); if(unsub[k]) unsub[k](); unsub[k]=null; ready[k]=false; if(!xErr){xErr=e;paint()} }) });
   unsubM=S.onSnapshot(S.collection(db,...path,'members'),snap=>{
     members=snap.docs.map(d=>({uid:d.id,...d.data()})).sort((a,b)=>(a.uid===st.ownerUid?-1:b.uid===st.ownerUid?1:0)||String(a.name||'').localeCompare(String(b.name||''),'nl'));
     if(st&&members.length&&st.n!==members.length){st.n=members.length;setSt(st)} paint();
@@ -96,14 +111,14 @@ function start(){
     Object.assign(st,{name:h.name,ownerUid:h.owner,owner:h.owner===st.uid,invite:h.invite}); setSt(st); paint()},lost);
 }
 function stop(){
-  KINDS.forEach(k=>{if(unsub[k])unsub[k](); unsub[k]=null; ready[k]=false; pend[k]=false});
+  ALL.forEach(k=>{if(unsub[k])unsub[k](); unsub[k]=null; ready[k]=false; pend[k]=false});
   if(unsubM)unsubM(); if(unsubH)unsubH(); unsubM=unsubH=null; members=[]; merge=null; live=false;
   if(unsubB)unsubB(); unsubB=null; bks=null; bkErr=null; clearTimeout(bkTimer);
 }
 // de lijst zoals hij hoort te zijn: wat Firebase liet zien, met daaroverheen je eigen wijzigingen die nog onderweg zijn
 function view(k){ const m=Object.assign({},base[k]); for(const [id,p] of Object.entries(pendW[k])){ if(p.c===null) delete m[id]; else m[id]=p.c } return m }
 const itemsOf=m=>Object.values(m).map(c=>JSON.parse(c)).sort((a,b)=>(a.o||0)-(b.o||0)||(a.id<b.id?-1:1));
-function stamp(k,i){ if(k==='recipes') return false; let f=false; if(i.o==null){i.o=Date.now()+(oN++);f=true} if(!i.by){i.by=st.uid;i.byName=st.me||'';f=true} return f }
+function stamp(k,i){ if(k==='recipes'||isX(k)) return false; let f=false; if(i.o==null){i.o=Date.now()+(oN++);f=true} if(!i.by){i.by=st.uid;i.byName=st.me||'';f=true} return f }
 // wie een recept het laatst wijzigde, en wanneer
 const edited=i=>{i.eb=st.uid;i.ebName=st.me||'';i.et=Date.now()};
 const noStamp=c=>{const o=JSON.parse(c); ['fv','eb','ebName','et'].forEach(f=>delete o[f]); return canon(o)};
@@ -115,13 +130,14 @@ function notePhotos(before,after){
   if(n) savePQ();
 }
 function onSnap(k,snap){
-  const srv={}; snap.docs.forEach(d=>{const x=d.data(); delete x.t; x.id=d.id; srv[d.id]=canon(x)});
+  const srv={}; snap.docs.forEach(d=>{const x=d.data(); if(!isX(k)) delete x.t; x.id=d.id; srv[d.id]=canon(x)});
   const fresh=!snap.metadata.fromCache, P=pendW[k];
   const was=pend[k]; pend[k]=snap.metadata.hasPendingWrites;
   if(fresh&&!live){live=true;paint()} else if(was!==pend[k]) paint();
   if(!ready[k]){
     // de eerste keer en nog niets binnen: wacht op de server in plaats van je eigen lijst leeg te maken
     if(!fresh&&!snap.docs.length&&listOf(k).length) return;
+    if(isX(k)) return xFirst(k,srv,fresh);
     // je eigen recepten gaan altijd mee naar het huishouden (ook als je al meedeed voordat recepten gedeeld werden)
     const how=merge&&merge[k]||(k==='recipes'&&!st.rec?'all':null); let mergedRec=false;
     if(how){
@@ -150,11 +166,28 @@ function onSnap(k,snap){
   base[k]=srv;
   // Firebase heeft alles bevestigd: eigen wijzigingen hoeven dan niet meer voor te gaan
   if(fresh&&!snap.metadata.hasPendingWrites) for(const id of Object.keys(P)) if((srv[id]??null)===P[id].c||Date.now()-P[id].t>10000) delete P[id];
-  saveSync(); applyRemote(k,itemsOf(view(k))); if(k==='recipes') getPhotos();
+  saveSync(); if(isX(k)) reg(k).set(itemsOf(view(k))); else applyRemote(k,itemsOf(view(k))); if(k==='recipes') getPhotos();
+}
+// de eerste keer voor een nieuw onderdeel: wat je al op je telefoon had, gaat erbij. Wat er al staat (zelfde id, of hetzelfde
+// product, bijvoorbeeld dezelfde streepjescode) niet nog eens, zodat er geen dubbele komen. Daarna geldt wat gedeeld is.
+function xFirst(k,srv,fresh){
+  const P=pendW[k], R=reg(k); st.x=st.x||{};
+  if(!st.x[k]){
+    if(!fresh) return;
+    const items=itemsOf(srv), keys=new Set(items.map(i=>R.key?R.key(i):i.id)), now=Date.now();
+    listOf(k).forEach(i=>{ const c=canon(rep(k,i));
+      if(srv[i.id]){ if(srv[i.id]!==c&&R.newer&&R.newer(i,JSON.parse(srv[i.id]))) P[i.id]={c,t:now}; return }
+      if(keys.has(R.key?R.key(i):i.id)) return;
+      P[i.id]={c,t:now} });
+    st.x[k]=1; setSt(st);
+  }
+  ready[k]=true; base[k]=srv;
+  for(const id of Object.keys(P)) if((srv[id]??null)===P[id].c) delete P[id];
+  saveSync(); R.set(itemsOf(view(k))); flush(k);
 }
 // ----- doorsturen: alleen wat echt veranderd is, per product, zodat twee mensen tegelijk kunnen afvinken -----
 function push(k){
-  if(!st) return;
+  if(!st||(isX(k)&&!reg(k))) return;
   const loc=listOf(k), cur=view(k), P=pendW[k], ids=new Set(), ch=[], now=Date.now(); let fix=false;
   loc.forEach(i=>{ ids.add(i.id); if(stamp(k,i)) fix=true; let c=canon(rep(k,i)); if(cur[i.id]===c) return;
     // een favoriet aan- of uitzetten is geen wijziging van het recept: dan blijft "laatst gewijzigd door" staan
@@ -208,9 +241,9 @@ function photoErr(id,e){ if(pendP[id]){delete pendP[id];savePQ()} lost(e) }
 function commit(k,ids){
   const P=pendW[k];
   for(let i=0;i<ids.length;i+=450){ const b=S.writeBatch(db);
-    ids.slice(i,i+450).forEach(id=>{ const p=P[id]; if(!p) return; const r=ref('households',st.hid,k,id);
-      if(p.c===null) b.delete(r); else { const data=JSON.parse(p.c); delete data.id; data.t=S.serverTimestamp(); b.set(r,data) } });
-    b.commit().catch(lost) }
+    ids.slice(i,i+450).forEach(id=>{ const p=P[id]; if(!p) return; const r=ref('households',st.hid,col(k),id);
+      if(p.c===null) b.delete(r); else { const data=JSON.parse(p.c); delete data.id; if(!isX(k)) data.t=S.serverTimestamp(); b.set(r,data) } });
+    b.commit().catch(isX(k)?(e=>console.warn('samen: '+k,e&&e.code)):lost) }
 }
 
 // foto's van recepten van anderen ophalen: alleen wat nog niet op deze telefoon staat, drie tegelijk
@@ -423,6 +456,7 @@ async function dissolve(){
     const bph=new Set(); bx.forEach(d=>(d.data().ph||[]).forEach(x=>{ if(!ph.has(x)) bph.add(x) }));
     await del([...bph].map(id=>ref('households',hid,'photos',id)));
     await del(bx.flatMap(d=>[d.ref,...Array.from({length:d.data().n||0},(_,i)=>ref('households',hid,'backupdata',d.id+'_'+i))]));
+    for(const k of XK) try{ await del((await withTimeout(S.getDocsFromServer(S.collection(db,'households',hid,col(k))))).docs.map(d=>d.ref)) }catch(e){ if(e.code!=='permission-denied') throw e }
     for(const k of ['shop','stash','recipes']) await del((await withTimeout(S.getDocsFromServer(S.collection(db,'households',hid,k)))).docs.map(d=>d.ref));
   }catch(e){ start(); throw e }
   await withTimeout(S.deleteDoc(ref('households',hid,'members',uid)));
@@ -433,7 +467,7 @@ async function dissolve(){
 const inviteLink=()=>location.origin+location.pathname+'#samen='+st.hid+'.'+st.invite+'.'+encodeURIComponent(st.name||'');
 async function shareInvite(){
   if(!st||!st.invite){toast('De uitnodigingslink is nog niet geladen. Probeer het zo opnieuw.');return}
-  const url=inviteLink(), text='Doe je mee met “'+st.name+'” in de Calorieënteller? Dan delen we de recepten, de boodschappenlijst en de Stash. Open deze link op je telefoon:\n'+url;
+  const url=inviteLink(), text='Doe je mee met “'+st.name+'” in de Calorieënteller? Dan delen we de recepten, de boodschappenlijst, de Stash, de producten, de kassabonnen en de aanbiedingen. Open deze link op je telefoon:\n'+url;
   try{ if(navigator.share){await navigator.share({title:'Uitnodiging',text});return} }catch(e){ if(e.name==='AbortError') return }
   try{await navigator.clipboard.writeText(text);toast('Uitnodiging gekopieerd. Plak hem in WhatsApp.')}catch(e){toast('Kopiëren lukt hier niet.')}
 }
@@ -456,7 +490,7 @@ const iosApp=()=>ios()&&standalone();
 const provs=()=>user?user.providerData.map(p=>p.providerId):[];
 const viaGoogle=()=>provs().includes('google.com'), hasPw=()=>provs().includes('password');
 const localCount=()=>shop.filter(i=>!i.done).length+stash.length;
-const sharedLine=`<div class="card smwhat"><div><span class="lic" style="--c:#ff2d55">${ic('cart')}</span><span><b>Gedeeld</b>De recepten met ieders favorieten, de boodschappenlijst en de Stash. Iedereen kan toevoegen, wijzigen en afvinken. Het staat online bewaard, dus het blijft er ook als je de app verwijdert: opnieuw inloggen is genoeg.</span></div><div><span class="lic" style="--c:#8e8e93">${ic('user')}</span><span><b>Alleen op je telefoon</b>Wat je eet, je sport, je gewicht en je gegevens.</span></div></div>`;
+const sharedLine=`<div class="card smwhat"><div><span class="lic" style="--c:#ff2d55">${ic('cart')}</span><span><b>Gedeeld</b>De recepten met ieders favorieten, de boodschappenlijst, de Stash, de Producten met voedingswaarde, de kassabonnen en de aanbiedingen. Scant iemand een product, dan staat het bij iedereen. Iedereen kan toevoegen, wijzigen en afvinken. Het staat online bewaard, dus het blijft er ook als je de app verwijdert: opnieuw inloggen is genoeg.</span></div><div><span class="lic" style="--c:#8e8e93">${ic('user')}</span><span><b>Alleen op je telefoon</b>De calorieënteller: wat je eet en drinkt, je sport, je gewicht en je gegevens.</span></div></div>`;
 
 function open(){
   openPage(`${pageHead({back:'Ik',title:'Samen delen'})}<h1 class="ptitle">Samen delen</h1><div id="smroot"><p class="pmeta">Even laden…</p></div>`,{tab:'me'});
@@ -491,7 +525,7 @@ async function run(btn,fn,what){
 }
 function loginView(root){
   let mode='new';
-  root.innerHTML=`<p class="pmeta">Deel de recepten, de boodschappenlijst en de Stash met je huishouden. Wat je eet en je gewicht blijven alleen op je eigen telefoon.</p>
+  root.innerHTML=`<p class="pmeta">Deel de recepten, de boodschappenlijst, de Stash, de producten, de kassabonnen en de aanbiedingen met je huishouden. Wat je eet en je gewicht blijven alleen op je eigen telefoon.</p>
   ${invite?`<div class="card sminv"><span class="lic" style="--c:#ff2d55">${ic('users')}</span><div><b>Je bent uitgenodigd</b><span>voor ${esc(invite.name||'een huishouden')}. Log in om mee te doen.</span></div></div>`:''}
   ${st?`<div class="card sminv"><span class="lic" style="--c:#ff9500">${ic('users')}</span><div><b>Log opnieuw in</b><span>om weer mee te doen met ${esc(st.name||'je huishouden')}.</span></div></div>`:''}
   ${iosApp()?`<div class="card sminv" id="smgapp"><span class="lic" style="--c:#0a84ff">${ic('user')}</span><div><b>Log hier in met je e-mailadres</b><span>Inloggen met Google werkt niet in de app op je beginscherm. Heb je in Safari met Google ingelogd? Open de app dan in Safari, ga naar Ik > Samen delen en kies “Wachtwoord voor de app”. Daarna log je hier in met je e-mailadres en dat wachtwoord.</span></div></div>`:''}
@@ -530,13 +564,13 @@ function bindFoot(){ if($('smout')) $('smout').onclick=async()=>{
 const mergeBox=()=>{const n=localCount(); return n?`<label class="smchk"><input type="checkbox" id="smmerge" checked><span>Zet mijn ${n} ${n===1?'product':'producten'} ook op de gedeelde lijsten</span></label>`:''};
 function joinView(root){
   if(st&&invite.hid===st.hid){setInvite(null);return paint()}
-  root.innerHTML=`<div class="card emptyst"><div class="eic">${ic('users')}</div><b>Doe mee met ${esc(invite.name||'dit huishouden')}</b><p>Je deelt dan de recepten, de boodschappenlijst en de Stash met de anderen. Je eigen recepten gaan mee. Wat je eet en je gewicht blijven alleen op je telefoon.</p>
+  root.innerHTML=`<div class="card emptyst"><div class="eic">${ic('users')}</div><b>Doe mee met ${esc(invite.name||'dit huishouden')}</b><p>Je deelt dan de recepten, de boodschappenlijst, de Stash, de producten, de kassabonnen en de aanbiedingen met de anderen. Je eigen recepten, producten en bonnen gaan mee. Wat je eet en je gewicht blijven alleen op je telefoon.</p>
   ${mergeBox()}<p class="smerr" id="smerr" role="alert"></p><button class="btn" id="smjoin">Meedoen</button><button class="linkbtn" id="smnoinv" style="margin-top:8px">Niet meedoen</button></div>${accountFoot()}`;
   $('smjoin').onclick=()=>run($('smjoin'),async()=>{await joinHousehold(invite,!!($('smmerge')&&$('smmerge').checked)); toast('Welkom bij '+st.name+'!')},'join');
   $('smnoinv').onclick=()=>{setInvite(null);paint()}; bindFoot();
 }
 function restoreView(root,h){
-  root.innerHTML=`<div class="card emptyst"><div class="eic">${ic('users')}</div><b>Je hoort bij ${esc(h.name)}</b><p>Op deze telefoon lopen de recepten, de boodschappenlijst en de Stash nu ook mee.</p>${mergeBox()}<button class="btn" id="smrest">Verder</button></div>${accountFoot()}`;
+  root.innerHTML=`<div class="card emptyst"><div class="eic">${ic('users')}</div><b>Je hoort bij ${esc(h.name)}</b><p>Op deze telefoon lopen de recepten, de boodschappenlijst, de Stash, de producten, de kassabonnen en de aanbiedingen nu ook mee.</p>${mergeBox()}<button class="btn" id="smrest">Verder</button></div>${accountFoot()}`;
   $('smrest').onclick=()=>{restore(h,!!($('smmerge')&&$('smmerge').checked));paint()}; bindFoot();
 }
 function createView(root){
@@ -546,7 +580,7 @@ function createView(root){
   <h2>Uitgenodigd?</h2><div class="card smcard"><label for="smpaste">Plak de uitnodiging uit WhatsApp</label><input type="text" id="smpaste" class="shf" placeholder="https://…#samen=…" autocapitalize="off" autocomplete="off" spellcheck="false">
   <p class="smerr" id="smerr2" role="alert"></p><button class="btn sec2" id="smpgo">Meedoen</button></div>
   ${sharedLine}
-  <p class="note">Je recepten, boodschappenlijst en Stash gaan mee naar het huishouden.</p>${accountFoot()}`;
+  <p class="note">Je recepten, boodschappenlijst, Stash, producten, kassabonnen en aanbiedingen gaan mee naar het huishouden.</p>${accountFoot()}`;
   $('smpgo').onclick=()=>{const m=String($('smpaste').value).match(/#samen=[^\s]+/); window.inviteHash=m?m[0]:'';
     if(readInvite()) paint(); else {$('smerr2').textContent='Dit is geen uitnodigingslink. Kopieer het hele bericht of de link uit WhatsApp.';$('smpaste').focus()}};
   $('smmk').onclick=()=>run($('smmk'),async()=>{await createHousehold($('smhn').value.trim().replace(/\s+/g,' ')||'Thuis'); toast('Je huishouden is klaar. Nodig nu je familie uit.')});
@@ -554,7 +588,7 @@ function createView(root){
 }
 const COLORS=['#0a84ff','#ff9500','#af52de','#34c759','#ff2d55','#5856d6','#a2845e','#30b0c7'];
 function houseView(root){
-  const off=navigator.onLine===false, waiting=pend.shop||pend.stash||pend.recipes||Object.keys(pendP).length>0;
+  const off=navigator.onLine===false, waiting=ALL.some(k=>pend[k])||Object.keys(pendP).length>0;
   const sync=off?'Zonder bereik. Wijzigingen gaan mee zodra je online bent.':!live?'Verbinden…':waiting?'Bezig met bijwerken…':'Alles is bijgewerkt.';
   const n=members.length||st.n||1;
   root.innerHTML=`<div class="card smhh"><span class="avatar">${ic('users')}</span><span class="t"><b>${esc(st.name||'Huishouden')}</b><span>${n} ${n===1?'lid':'leden'} · <i class="sync${off?' off':waiting||!live?' wait':''}"></i>${sync}</span></span></div>
@@ -563,6 +597,7 @@ function houseView(root){
   <h2>Leden</h2><div class="card lrows" id="smmem">${(members.length?members:[{uid:st.uid,name:st.me}]).map((m,i)=>`<div class="lrow smm"><span class="lic" style="--c:${COLORS[i%COLORS.length]}">${esc((m.name||'?').charAt(0).toUpperCase())}</span><span class="t">${esc(m.name||'Naamloos')}${m.uid===st.uid?' (jij)':''}<small>${m.uid===st.ownerUid?'Beheerder':'Lid'}</small></span>${st.owner&&m.uid!==st.uid?`<button class="linkbtn" data-rm="${esc(m.uid)}">Verwijder</button>`:''}</div>`).join('')}</div>
   <div class="pbtn"><button class="pri" id="sminv" data-link="${st.invite?esc(inviteLink()):''}">${ic('link')}Nodig iemand uit</button></div>
   <p class="foot smhint">Stuur de link via WhatsApp. Wie hem opent en inlogt, zit daarna in ${esc(st.name||'jullie huishouden')}.</p>
+  ${xErr?`<p class="smerr">${xErr.code==='permission-denied'?'De Producten, kassabonnen en aanbiedingen worden nog niet gedeeld: de beheerder plakt de nieuwe beveiligingsregels (firestore.rules) in Firebase bij Firestore Database > Regels en kiest Publiceren. Tot die tijd blijven ze gewoon op je telefoon.':'De Producten, kassabonnen en aanbiedingen zijn nu niet bereikbaar. Ze blijven op je telefoon en gaan later mee.'}</p>`:''}
   ${sharedLine}
   <h2>Back-up</h2><div class="card lrows"><button class="lrow" id="smbk"><span class="lic" style="--c:#34c759">${ic('cloud')}</span><span class="t">Automatische back-up<small>${esc(bkLine())}</small></span>${ic('chevR','ch')}</button></div>
   <h2>Jij</h2><div class="card lrows"><button class="lrow" id="smren"><span class="t">Je naam</span><span class="v">${esc(st.me||myName())}</span></button>

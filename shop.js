@@ -11,6 +11,19 @@ const saveStash=()=>{try{save('cal.stash',stash)}catch(e){toast('Opslaan lukt ni
 let shopView=load('cal.shopview','list'), shopDraw=null;
 // vaste volgorde van velden, zodat twee kopieën van een lijst te vergelijken zijn
 const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.keys(x).sort().reduce((o,y)=>(o[y]=x[y],o),{}):x);
+// ----- delen met het huishouden (samen.js) voor de onderdelen die als {sleutel: waarde} bewaard worden -----
+// Zo'n opslag gaat online als losse items {id,k,v}, één per sleutel, zodat twee mensen tegelijk iets kunnen wijzigen.
+const shareId=k=>'k'+encodeURIComponent(k).replace(/\./g,'%2E').slice(0,700);
+function shareMap(name,get,put,o={}){
+  (window.SHARED=window.SHARED||{})[name]={...o,
+    get:()=>Object.entries(get()).map(([k,v])=>({id:shareId(k),k,v})),
+    set:items=>{ const m={}; items.forEach(i=>{ if(i&&typeof i.k==='string') m[i.k]=i.v }); if(canon(m)!==canon(get())) put(m) }};
+}
+const sharePush=k=>{ if(window.samen) samen.push(k) };
+// een scherm opnieuw tekenen na een wijziging van een ander, maar niet terwijl je iets aan het typen bent
+const typing=()=>{ const a=document.activeElement; return !!a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) };
+shareMap('aisle',()=>aisleOf,m=>{ aisleOf=m; try{save('cal.aisle',m)}catch(e){}
+  if(typeof tab!=='undefined'&&tab==='shop'&&$('pg-detail').hidden&&shopDraw&&!typing()) shopDraw() });
 // wijzigingen van anderen in het huishouden (of van je eigen tweede telefoon)
 function applyRemote(kind,items){
   if(kind==='recipes') return recApply(items);
@@ -196,7 +209,7 @@ function shopEdit(id,redraw,del){
     const it=shop.find(i=>i.id===id); if(!it){closeSheet();toast('Iemand anders heeft dit product net van de lijst gehaald.');redraw();return}
     const g=parseFloat($('shg').value.replace(',','.'));
     it.name=n; it.g=g>0?(u==='st'?Math.round(g*10)/10:Math.round(g)):null; it.u=it.g?u:'';
-    const k=norm(n); if(a===guessAisle(n)) delete aisleOf[k]; else aisleOf[k]=a; save('cal.aisle',aisleOf);
+    const k=norm(n); if(a===guessAisle(n)) delete aisleOf[k]; else aisleOf[k]=a; save('cal.aisle',aisleOf); sharePush('aisle');
     saveShop(); closeSheet(); redraw();
   };
   $('shdel').onclick=()=>{closeSheet();del(id)};
