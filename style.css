@@ -896,3 +896,5 @@ a.btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decora
 .prow .k small{color:var(--mu);font-weight:400;font-size:12px}
 .pempty{padding:14px 2px}.pempty b{display:block;font-size:16px}
 .chips .pchip{display:inline-flex;align-items:center;gap:6px}.chips .pchip .i{width:15px;height:15px;color:#ff2d55}
+.ao-psq{margin:4px 0 14px}.ao-psq input::-webkit-search-cancel-button{opacity:.6}
+.ao-qn{margin:0 0 4px}.ao-st small{color:var(--mu);font-weight:500}

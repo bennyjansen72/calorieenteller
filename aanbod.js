@@ -156,6 +156,9 @@ function drawMain(o={}){
   <h1 class="ptitle">Aanbiedingen</h1>
   <p class="pmeta">De folders van je supermarkten staan hieronder, elke ochtend bijgewerkt. In de winkel kun je ook een etiket of bordje fotograferen.</p>
   <input type="file" id="aof1" accept="image/*" capture="environment" hidden><input type="file" id="aof2" accept="image/*" hidden>
+  <div class="psearch ao-psq">${ic('search')}<input type="search" id="aoq" placeholder="Zoek een product in alle aanbiedingen" autocomplete="off" autocapitalize="off" enterkeyhint="search" value="${esc(mq)}"></div>
+  <div id="aores"></div>
+  <div id="aomain">
   ${forList.length?`<h2 class="bn-h">Voor je boodschappenlijst <small>${forList.length}</small></h2>${forList.map(x=>`<h3 class="ao-st">${esc(x.i.name)}</h3><div class="card ao-list">${x.os.map(y=>netOrRow(y,x.i)).join('')}</div>`).join('')}`:''}
   ${netCard()}
   <h2 class="bn-h">In de winkel gescand <small>${act.length||''}</small></h2>
@@ -169,6 +172,7 @@ function drawMain(o={}){
       <button class="ao-add" data-drop="${esc(d.k)}" aria-label="Bewaar als aanbieding">${ic('plus')}</button></div>`).join('')
     :`<p class="ao-empty">${Object.keys(watch).length?'Geen prijsdalingen gevonden bij de producten op je lijst en van je bonnen.':'Nog niet gemeten. Ik onthoud de winkelprijzen van je boodschappen en producten van je bonnen, en meld het als er een duidelijk goedkoper wordt.'}</p>`}
     <button class="btn sec2" id="aocj">${ic('down')}${info?'Winkelprijzen bijwerken':'Winkelprijzen ophalen'}</button></div>
+  </div>
   <p class="note">${window.samen&&samen.on?'Aanbiedingen deel je met '+esc(samen.name||'je huishouden')+'; foto\'s blijven op je telefoon.':'Aanbiedingen en foto\'s blijven op je telefoon.'} Prijsdalingen komen uit de open winkelprijzen van Checkjebon${info?' (bijgewerkt '+new Date(info.t).toLocaleDateString('nl-NL',{day:'numeric',month:'long'})+')':''}. Of een aanbieding echt is, vergelijk ik met je eigen bonnen en die winkelprijzen.</p>`,{tab:from==='shop'?'shop':'home',keep:o.keep,back:o.back});
   try{history.replaceState(null,'',location.pathname+location.search+'#aanbod')}catch(e){}
   $('rback').onclick=back;
@@ -185,8 +189,29 @@ function drawMain(o={}){
     const d=e.target.closest('[data-drop]'); if(d){ const x=drops.find(y=>y.k===d.dataset.drop); if(x) dropToOffer(x); return }
     const op=e.target.closest('[data-open]'); if(op) detail(op.dataset.open) });
   bindNet();
+  $('aoq').oninput=()=>{ mq=$('aoq').value; searchAll() }; if(mq.trim().length>=2) searchAll();
   // winkelprijzen al eens opgehaald: in de achtergrond laden, dan kloppen de oordelen
   if(info&&!bon.cjReady()) bon.cjLoad().then(d=>{ if(d&&$('aocj')) drawMain({keep:true}) }).catch(()=>{});
+}
+// ---------- zoeken in alle aanbiedingen: online folders (deze en volgende week) en wat je zelf scande, over alle winkels ----------
+let mq='';
+function searchHits(q){
+  q=String(q||'').trim(); if(q.length<2) return null;
+  const need=toks(q).length<=2?1:.67, d=today();
+  const all=netItems().filter(x=>!x.end||x.end>=d).concat(offers.filter(isActive));
+  return all.filter(x=>score(q,x.n||'')>=need||nk(x.n).includes(nk(q))).sort((a,b)=>eachOf(a)-eachOf(b)).slice(0,120);
+}
+function searchAll(){
+  const res=$('aores'), mainEl=$('aomain'); if(!res||!mainEl) return;
+  const q=mq.trim(), hits=searchHits(q);
+  if(!hits){ res.innerHTML=''; mainEl.hidden=false; return }
+  mainEl.hidden=true;
+  if(!hits.length){ res.innerHTML=`<p class="note">Niets gevonden voor “${esc(q)}”${netItems().length?' in de folders en je eigen scans':''}.</p>`; return }
+  // per winkel, de winkel met het goedkoopste product eerst
+  const by=new Map(); hits.forEach(x=>{ const s=x.s||'Andere winkel'; if(!by.has(s)) by.set(s,[]); by.get(s).push(x) });
+  res.innerHTML=`<p class="pmeta ao-qn">${hits.length===120?'Meer dan 100':hits.length} ${hits.length===1?'aanbieding':'aanbiedingen'} bij ${by.size} ${by.size===1?'winkel':'winkels'}, goedkoopste eerst</p>`
+    +[...by.entries()].map(([s,xs])=>`<h3 class="ao-st">${esc(s)} <small>${xs.length}</small></h3><div class="card ao-list">${xs.map(x=>x.src==='net'?netRow(x,onList(x)):row(x,true)).join('')}</div>`).join('')+(hits.some(x=>x.src==='net')?srcLine():'');
+  bindRows(res,()=>drawMain({keep:true}));
 }
 const lastStore=()=>load('cal.aanbodwinkel','');
 const blank=()=>({n:'',o:'',d:'',z:{},a:{t:'prijs'},now:null,was:null,w:''});

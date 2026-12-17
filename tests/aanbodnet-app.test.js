@@ -83,6 +83,27 @@ const STUB=`window.samen={on:true,name:'Thuis',uid:'u1',me:'Benny',members:[],pu
   assert(await p.isVisible('#pg-detail .ao-src a'),'bron op het scherm Aanbiedingen');
   await p.screenshot({path:'/tmp/aanbodnet1.png',fullPage:true});
 
+  // ----- zoeken in alle aanbiedingen, over alle winkels -----
+  await p.fill('#aoq','MELK'); await p.waitForTimeout(50);
+  assert(await p.isHidden('#aomain'),'rest verborgen tijdens zoeken');
+  assert(await p.isVisible('#aores .ao-src a'),'bron bij de zoekresultaten');
+  await p.screenshot({path:'/tmp/aanbodzoek.png'});
+  const zs=await p.$$eval('#aores h3.ao-st',x=>x.map(e=>e.firstChild.textContent.trim()));
+  assert.strictEqual(zs[0],'Lidl','goedkoopste winkel eerst: '+zs);
+  ['Albert Heijn','Jumbo'].forEach(w=>assert(zs.includes(w),w+' in '+zs));
+  assert((await p.textContent('#aores')).includes('Jumbo Kerststol')===false);
+  await p.fill('#aoq','kerststol'); await p.waitForTimeout(50);
+  assert((await p.textContent('#aores')).includes('vanaf'),'ook volgende week');
+  await p.fill('#aoq','volkoren pasta'); await p.waitForTimeout(50);
+  await p.click('#aores .ao-row:has-text("pasta") .ao-add');
+  assert(await p.evaluate(()=>shop.some(i=>/pasta/i.test(i.name))),'pasta op de lijst');
+  assert.strictEqual(await p.inputValue('#aoq'),'volkoren pasta','zoekterm blijft staan');
+  assert(await p.$('#aores .ao-row:has-text("pasta") .ao-on'),'staat nu op je lijst');
+  await p.fill('#aoq','qqqzz'); await p.waitForTimeout(50);
+  assert((await p.textContent('#aores')).includes('Niets gevonden'));
+  await p.fill('#aoq',''); await p.waitForTimeout(50);
+  assert(await p.isVisible('#aomain'),'alles weer zichtbaar');
+
   // ----- weekoverzicht van Jumbo -----
   await p.click('[data-store=jumbo]'); await p.waitForSelector('#aonq');
   assert((await p.textContent('.pmeta')).includes('3 acties deze week, 1 vanaf volgende week'));
