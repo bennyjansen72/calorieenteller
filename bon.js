@@ -67,6 +67,15 @@ function sizeFor(name){
 
 // ---------- de tekst van een kassabon omzetten in winkel, datum, regels en totaal: zie bonparse.js ----------
 const aliasOf=o=>alias[pk(o)];
+// de algemene naam die je zelf gaf aan een schrijfwijze (van een bon, scan of typen), of null
+const generalName=t=>{ const a=alias[pk(t)]; return a?(typeof a==='string'?a:a.n):null };
+// alle schrijfwijzen die bij dit product horen (wat er op bonnen en etiketten stond)
+function spellings(p){
+  const out=new Map(), add=t=>{ t=String(t||'').trim(); if(t&&pk(t)!==p.k&&!out.has(pk(t))) out.set(pk(t),t) };
+  bonnen.forEach(b=>b.l.forEach(l=>{ if(pk(l.n)===p.k) add(l.o) }));
+  Object.keys(alias).forEach(a=>{ const v=alias[a]; if(pk(typeof v==='string'?v:v&&v.n)===p.k&&!out.has(a)) add(/[A-Z]/.test(a)?a:a.charAt(0).toUpperCase()+a.slice(1)) });
+  return [...out.values()];
+}
 function parseReceipt(input){ return BonParse.parseReceipt(input,{alias:aliasOf}) }
 
 // ---------- prijzen per product, uit je eigen bonnen ----------
@@ -132,7 +141,8 @@ function nutOf(name){
 // onder welke naam een gescand product in Producten komt: een product van je bonnen met dezelfde woorden, anders merk + naam
 function nutName(p){
   const own=Object.values(nut).find(x=>p.code&&x.code===p.code); if(own) return own.n;
-  const sn=scanName(p), hit=products().find(x=>sameName(x.n,sn)); return hit?hit.n:sn;
+  const sn=scanName(p), g=generalName(sn)||generalName(p.name); if(g) return g;
+  const hit=products().find(x=>sameName(x.n,sn)); return hit?hit.n:sn;
 }
 const nutKeyOfCode=code=>code?Object.keys(nut).find(k=>nut[k].code===code):null;
 // gescand product bewaren in Producten (zelfde code onder een andere naam: verhuist)
@@ -612,7 +622,8 @@ function edit(b,img,note,x){
     b.d=$('bnd').value||dkey(new Date()); b.tot=money($('bntot').value);
     b.l=b.l.map(l=>{ const c={...l,n:(l.n||'').trim(),q:l.q>0?l.q:1}; delete c.w; delete c.ri;
       if(!(c.m>0&&c.u)||c.e==='kg'){ delete c.m; delete c.u } if(!(c.st>0)||c.e==='kg') delete c.st; return c }).filter(l=>l.n||(l.p!=null&&l.p!==0));
-    b.l.forEach(l=>{ if(!l.n) l.n='Onbekend product'; learn(l) });
+    // zelf getypt met een oude schrijfwijze ('AH Bananen'): onder de algemene naam bewaren
+    b.l.forEach(l=>{ if(!l.n) l.n='Onbekend product'; if(!l.o){ const g=generalName(l.n); if(g&&g!==l.n){ l.o=l.n; l.n=g } } learn(l) });
     if(!b.l.length){ toast('Voeg minstens één regel toe.'); return }
     if(!b.id){ b.id=rid(); b.t=Date.now();
       if(img&&typeof imgDB!=='undefined'&&imgDB){ try{ const id='bon-'+b.id; await imgPut([[id,img]]); b.img='idb:'+id }catch(e){} } }
@@ -628,8 +639,12 @@ function edit(b,img,note,x){
 // ---------- dubbele producten: 'AH Bananen' en 'Bananen' zijn hetzelfde; vragen of ze samen moeten ----------
 // Een product hernoemen (of samenvoegen met een ander): alle bonregels krijgen de nieuwe naam, de voedingswaarde verhuist mee.
 function renameProduct(k,n){
-  const nk=pk(n);
-  bonnen.forEach(b=>b.l.forEach(l=>{ if(pk(l.n)===k){ l.n=n; learn(l) } })); saveBon();
+  const nk=pk(n), old=(listProducts().find(p=>p.k===k)||{}).n||(nut[k]&&nut[k].n);
+  // de originele schrijfwijze blijft bewaard (l.o) en wordt herkend bij de volgende bon of scan
+  bonnen.forEach(b=>b.l.forEach(l=>{ if(pk(l.n)===k){ if(!l.o) l.o=l.n; l.n=n; learn(l) } }));
+  if(old&&pk(old)!==nk) alias[pk(old)]=n;
+  Object.keys(alias).forEach(a=>{ const v=alias[a]; if(typeof v==='string'?pk(v)===k:v&&pk(v.n)===k){ if(typeof v==='string') alias[a]=n; else v.n=n } });
+  saveBon();
   if(nut[k]&&nk!==k){ if(!nut[nk]) nut[nk]={...nut[k],n:n}; delete nut[k]; saveNut() } else if(nut[nk]){ nut[nk].n=n; saveNut() }
   return nk;
 }
@@ -677,9 +692,11 @@ function productPage(q){
   <p class="pmeta">${bought?p.obs.length+'× op je bonnen'+(p.obs[0].s?' · laatst bij '+esc(p.obs[0].s):''):p?'Gescand, nog niet op een bon':'Gezocht in je bonnen en de winkelprijzen'}</p>
   ${p?`<div class="bn-pacts"><button class="pri" id="bnshop">${ic('cart')}<span></span></button><button id="bncal">${ic('plus')}Bij calorieën</button></div>
   <div class="card lrows bn-cat"><button class="lrow" id="bncatb"><span class="t">Soort</span><span class="v" id="bncatv"></span>${ic('chevR','ch')}</button><div class="fchips wrap" id="bncat2" hidden></div></div>`:''}
+  ${p?`<div class="card bn-ren"><label for="bnren">Naam</label><div class="mk-r"><input type="text" id="bnren" value="${esc(p.n)}" autocomplete="off"><button id="bnrenok">Wijzig</button></div>
+    <small>Geef producten die hetzelfde zijn dezelfde naam, dan worden ze samengevoegd. De oude schrijfwijze onthoud ik: staat die op een volgende bon of scan, dan komt het hier terecht.</small>
+    ${(()=>{const sp=spellings(p);return sp.length?`<div class="bn-sp"><span>Herkent ook</span>${sp.slice(0,12).map(t=>`<i>${esc(t)}</i>`).join('')}</div>`:''})()}</div>`:''}
   ${p?'<div class="card bn-nut" id="bnnut"></div>':''}
   <div class="card bn-pc" id="bnpc"></div>
-  ${p?`<div class="card bn-ren"><label>Naam</label><div class="mk-r"><input type="text" id="bnren" value="${esc(p.n)}"><button id="bnrenok">Wijzig</button></div><small>Zelfde product onder een andere naam? Geef het dezelfde naam, dan worden ze samengevoegd.</small></div>`:''}
 `,{tab:'home'});
   $('rback').onclick=()=>drawMain({back:true});
   const z=p&&nut[p.k]&&nut[p.k].qty?nut[p.k].qty:'';
@@ -735,7 +752,7 @@ function drawNut(p,form){
 window.bon={open,storeTable,storeCsv,parseReceipt,verdict,priceCheck,score,sizeOf,sizeText,sizeParse,packUnit,lineUnit,cjParse,refPrice,
   cjLoad:()=>cjGet(false),cjFetch:()=>cjGet(true),cjFind:(q,z)=>cjFind(q,z),cjReady:()=>!!cj,cjInfo,
   names:()=>products().map(p=>p.n), count:()=>listProducts().length,
-  catalog:()=>listProducts().map(catItem),nutOf,nutName,nutAdd,nutAddAll,nutSync,nutLinked,matches:n=>products().map(p=>({n:p.n,sc:score(n,p.n)})).filter(x=>x.sc>=.5).sort((a,b)=>b.sc-a.sc).slice(0,3).map(x=>x.n),aliasOf:o=>alias[pk(o)],_data:()=>({bonnen,alias})};
+  catalog:()=>listProducts().map(catItem),nutOf,nutName,generalName,nutAdd,nutAddAll,nutSync,nutLinked,matches:n=>products().map(p=>({n:p.n,sc:score(n,p.n)})).filter(x=>x.sc>=.5).sort((a,b)=>b.sc-a.sc).slice(0,3).map(x=>x.n),aliasOf:o=>alias[pk(o)],_data:()=>({bonnen,alias})};
 // pas openen als alle scripts er zijn (anders kan openPage uit nav.js nog ontbreken)
 if(location.hash==='#bonnen') addEventListener('DOMContentLoaded',()=>setTimeout(open,0));
 })();

@@ -950,3 +950,7 @@ a.btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decora
 .bn-dup{padding:14px 16px;margin-top:4px;border:1.5px solid var(--acs)}
 .bn-dh{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:650}.bn-dh .i{width:19px;height:19px;color:var(--ac2)}.bn-dh small{margin-left:auto;color:var(--mu);font-weight:500;font-size:13px}
 .bn-dup p{margin:6px 0 0;font-size:14.5px;color:var(--mu);line-height:1.4}.bn-dup p b{color:var(--tx);font-weight:600}
+/* oude schrijfwijzen bij een product (v4.31) */
+.bn-sp{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px}
+.bn-sp span{font-size:12.5px;color:var(--mu);margin-right:2px}
+.bn-sp i{font-style:normal;font-size:13px;background:var(--in);border-radius:10px;padding:4px 9px;color:var(--tx)}
