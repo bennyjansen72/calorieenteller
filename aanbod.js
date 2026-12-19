@@ -53,7 +53,8 @@ function namesOf(o){
 function matchScore(listName,o){
   if((o.li||[]).includes(nk(listName))) return 2;
   const need=toks(listName).length<=2?1:.67;
-  const best=Math.max(0,...namesOf(o).filter(n=>!LP.composite(LP.syn(listName),n)).map(n=>score(LP.syn(listName),n)));
+  const kind=typeof sameKind==='function'?sameKind:()=>true;
+  const best=Math.max(0,...namesOf(o).filter(n=>!LP.composite(LP.syn(listName),n)&&kind(listName,n)).map(n=>score(LP.syn(listName),n)));
   return best>=need?best:0;
 }
 
@@ -199,7 +200,10 @@ function searchHits(q){
   q=String(q||'').trim(); if(q.length<2) return null;
   const need=toks(q).length<=2?1:.67, d=today();
   const all=netItems().filter(x=>!x.end||x.end>=d).concat(offers.filter(isActive));
-  return all.filter(x=>score(q,x.n||'')>=need||nk(x.n).includes(nk(q))).sort((a,b)=>eachOf(a)-eachOf(b)).slice(0,120);
+  const loose=all.filter(x=>score(q,x.n||'')>=need||nk(x.n).includes(nk(q)));
+  // echt het product, niet alleen het woord: bij 'citroen' geen citroenlimonade; vind ik zo niets, dan alles met het woord
+  const ok=typeof productMatch==='function'?loose.filter(x=>productMatch(q,x.n||'')):loose;
+  return (ok.length?ok:loose).sort((a,b)=>eachOf(a)-eachOf(b)).slice(0,120);
 }
 function searchAll(){
   const res=$('aores'), mainEl=$('aomain'); if(!res||!mainEl) return;
