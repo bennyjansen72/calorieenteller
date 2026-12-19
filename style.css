@@ -946,3 +946,7 @@ a.btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decora
 .bn-cat .fchips.wrap button{height:32px;font-size:13.5px;padding:0 12px}
 /* Producten: hoe vaak gegeten (v4.27) */
 .bn-prow .t small .bn-eat{color:var(--ac2)}
+/* dubbele producten samenvoegen (v4.29) */
+.bn-dup{padding:14px 16px;margin-top:4px;border:1.5px solid var(--acs)}
+.bn-dh{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:650}.bn-dh .i{width:19px;height:19px;color:var(--ac2)}.bn-dh small{margin-left:auto;color:var(--mu);font-weight:500;font-size:13px}
+.bn-dup p{margin:6px 0 0;font-size:14.5px;color:var(--mu);line-height:1.4}.bn-dup p b{color:var(--tx);font-weight:600}
