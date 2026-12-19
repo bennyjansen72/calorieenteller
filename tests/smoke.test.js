@@ -164,7 +164,7 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   // afdelingen en hoeveelheden herkennen
   for(const t of ['2 pakken melk','500 g gehakt','tomaten','pindakaas','6 eieren','wc-papier','iets raars'])await p.fill('#shin',t),await p.press('#shin','Enter');
   const aisles=await p.$$eval('#shlist h2.aisle',e=>e.map(x=>x.textContent.replace(/\d+$/,'').trim()));
-  assert.deepStrictEqual(aisles,['🥦Groente en fruit','🥩Vlees, vis en vega','🥛Zuivel en eieren','🥣Ontbijt en beleg','🧴Drogisterij en huishouden','🛒Overig'],'afdelingen in looproute: '+aisles);
+  assert.deepStrictEqual(aisles,['🥦Groente en fruit','🥩Vlees, vis en vega','🥛Zuivel en eieren','🍯Beleg','🧴Drogisterij en huishouden','🛒Overig'],'afdelingen in looproute: '+aisles);
   assert((await p.textContent('.srow:has-text("melk")')).includes('2×'),'2 pakken melk wordt 2×');
   assert((await p.textContent('.srow:has-text("gehakt")')).includes('500 g'),'500 g gehakt');
   await p.fill('#shin','1 pak melk');await p.press('#shin','Enter');
