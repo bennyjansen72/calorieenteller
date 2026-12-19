@@ -113,15 +113,18 @@ function drawProduct(p){
   const sTxt=s?(p.servTxt&&!/^\s*\d+([.,]\d+)?\s*(g|ml)\s*$/i.test(p.servTxt)?esc(p.servTxt):s+' g'):'';
   $('mkbody').innerHTML=`<div class="mk-prod">
     <div class="mk-head">${p.img?`<img src="${esc(p.img)}" alt="" onerror="this.remove()">`:''}<div><small>${esc([p.brand,p.qty].filter(Boolean).join(' · '))}</small><h2>${esc(title(p))}</h2></div>${p.ns?`<span class="mk-ns n${p.ns}" title="Nutri-Score">${p.ns.toUpperCase()}</span>`:''}</div>
-    <div class="mk-big"><div><b>${fmt(v.kcal,'kcal')}</b><span>kcal per 100 g</span></div>${s?`<div><b>${fmt(per('kcal'),'kcal')}</b><span>kcal per portie<br>${sTxt}</span></div>`:`<div class="na"><b>–</b><span>portie onbekend</span></div>`}</div>
+    ${v.kcal==null?`<div class="mk-miss mk-nonut"><b>Voedingswaarden ontbreken</b><p>Het product is gevonden, maar de calorieën staan er nog niet bij. Fotografeer het etiket of vul ze zelf in, dan bewaar ik ze bij dit product.</p>
+      <button class="btn" id="mknocr">${ic('camera')}Etiket fotograferen</button><button class="btn ghost" id="mknself">${ic('edit')}Zelf invullen</button></div>`:''}
+    ${ROWS.every(([k])=>v[k]==null)?'':`<div class="mk-big"><div><b>${fmt(v.kcal,'kcal')}</b><span>kcal per 100 g</span></div>${s?`<div><b>${fmt(per('kcal'),'kcal')}</b><span>kcal per portie<br>${sTxt}</span></div>`:`<div class="na"><b>–</b><span>portie onbekend</span></div>`}</div>
     <table class="mk-tab"><thead><tr><th></th><th>per 100 g</th>${s?'<th>per portie</th>':''}</tr></thead><tbody>
     ${ROWS.slice(1).map(([k,n,u,,sub])=>`<tr class="${sub?'sub':''}"><th>${n}${light(k,v[k])}</th><td>${fmt(v[k],u)}</td>${s?`<td>${fmt(per(k),u)}</td>`:''}</tr>`).join('')}
-    </tbody></table>
+    </tbody></table>`}
     <p class="mk-src">${p.own?'Zelf ingevuld of van het etiket gelezen.':'Bron: Open Food Facts. Controleer bij twijfel het etiket.'} <button class="lnk" id="mkedit">Aanpassen</button></p>
-    <div id="mkadd"><button class="btn ghost" id="mkaddb">${ic('plus')}Toevoegen aan vandaag</button></div>
+    ${v.kcal==null?'':`<div id="mkadd"><button class="btn ghost" id="mkaddb">${ic('plus')}Toevoegen aan vandaag</button></div>`}
     ${window.bon&&v.kcal!=null?`<div id="mkprod"></div>`:''}
     ${window.bon?`<div id="mkprice"><button class="btn ghost" id="mkpriceb">${ic('tag')}Aanbieding checken</button></div>`:''}</div>`;
-  $('mkaddb').onclick=()=>drawAdd(p); $('mkedit').onclick=()=>drawForm(p.code,p);
+  if($('mkaddb')) $('mkaddb').onclick=()=>drawAdd(p); $('mkedit').onclick=()=>drawForm(p.code,p);
+  if($('mknself')) $('mknself').onclick=()=>drawForm(p.code,p); if($('mknocr')) $('mknocr').onclick=()=>labelPhoto(p.code,p);
   if($('mkprod')) drawProdBtn(p);
   if($('mkpriceb')) $('mkpriceb').onclick=()=>bon.priceCheck($('mkprice'),{name:[p.brand,p.name].filter(Boolean).join(' ')||p.code,code:p.code,size:p.qty||''});
 }
@@ -197,20 +200,24 @@ function drawForm(code,p,note){
   $('mfok').onclick=()=>{
     const nv={}; el.querySelectorAll('.mk-grid [data-k]').forEach(i=>nv[i.dataset.k]=num(parseFloat(i.value)));
     if(nv.kcal==null){toast('Vul in elk geval de calorieën in.');return}
-    const q={code,brand:'',name:$('mfn').value.trim()||'Product '+code,qty:'',img:'',ns:'',serving:num(parseFloat($('mfs').value)),servTxt:'',v:nv,sv:{},own:true,t:Date.now()};
+    // gevonden product zonder voedingswaarden: merk, inhoud en foto blijven, jouw getallen komen erbij
+    const nm=$('mfn').value.trim(), same=p&&nm===[p.brand,p.name].filter(Boolean).join(' ');
+    const q={code,brand:same?p.brand||'':'',name:same?p.name||nm:nm||'Product '+code,qty:(p&&p.qty)||'',img:(p&&p.img)||'',ns:(p&&p.ns)||'',serving:num(parseFloat($('mfs').value)),servTxt:'',v:nv,sv:{},own:true,t:Date.now()};
     db[code]=q; save('cal.markt',db); if(window.bon) bon.nutSync(q); remember(q); cur=q; drawProduct(q);
+    toast('Voedingswaarden bewaard. Bij de volgende scan zie je ze meteen.');
   };
 }
 // etiket fotograferen en lokaal lezen (zelfde tekstherkenning als bij sportscreenshots, geen internet nodig)
-let labelCode=null;
-function labelPhoto(code){ labelCode=code; $('mklabel').click() }
+let labelCode=null, labelP=null;
+function labelPhoto(code,p){ labelCode=code; labelP=p||null; $('mklabel').click() }
 $('mklabel').onchange=async()=>{
   const f=$('mklabel').files[0]; $('mklabel').value=''; if(!f) return;
   $('mkbody').innerHTML=`<div class="mk-wait"><span class="spin"></span>Etiket lezen…<small>De eerste keer duurt dit wat langer</small></div>`;
   try{
     const text=await ocrText(f), r=parseLabel(text), n=Object.keys(r.v).length;
-    drawForm(labelCode,{name:'',brand:'',v:r.v,serving:r.serving},n?`Ik las ${n} van de 8 waarden. Controleer ze met het etiket en vul aan wat ontbreekt.`:'Ik kon geen getallen lezen. Probeer een scherpere foto, recht van voren, of vul ze zelf in.');
-  }catch(e){ console.error(e); drawForm(labelCode,null,'Het etiket lezen lukte niet. Vul de getallen zelf in.') }
+    const lp=labelP&&labelP.code===labelCode?labelP:null;
+    drawForm(labelCode,{...(lp||{name:'',brand:''}),v:{...((lp&&lp.v)||{}),...r.v},serving:r.serving||(lp&&lp.serving)},n?`Ik las ${n} van de 8 waarden. Controleer ze met het etiket en vul aan wat ontbreekt.`:'Ik kon geen getallen lezen. Probeer een scherpere foto, recht van voren, of vul ze zelf in.');
+  }catch(e){ console.error(e); drawForm(labelCode,labelP&&labelP.code===labelCode?labelP:null,'Het etiket lezen lukte niet. Vul de getallen zelf in.') }
 };
 // haal de getallen per 100 g uit de tekst van een voedingswaardetabel (Nederlands, Engels, Duits)
 function parseLabel(text){
