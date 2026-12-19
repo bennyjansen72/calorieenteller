@@ -954,3 +954,5 @@ a.btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decora
 .bn-sp{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px}
 .bn-sp span{font-size:12.5px;color:var(--mu);margin-right:2px}
 .bn-sp i{font-style:normal;font-size:13px;background:var(--in);border-radius:10px;padding:4px 9px;color:var(--tx)}
+/* gevonden zonder voedingswaarden (v4.32) */
+.mk-nonut{margin:12px 0 4px;text-align:left}
