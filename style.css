@@ -15,7 +15,7 @@
   --s:#ff453a; --sh:none; --glass:rgba(16,18,17,.9); --hair:rgba(255,255,255,.1);
 }}
 body[data-tab=today]:not(.indetail):not(.kb){--bb:calc(var(--tb) + 64px)}
-body.kb{--bb:64px}
+body.kb{--bb:calc(64px + var(--kbo,0px))}
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;text-size-adjust:100%}
@@ -150,7 +150,7 @@ h2{font-size:13px;font-weight:600;color:var(--mu);text-transform:uppercase;lette
 .ch.i{stroke-width:2.2;opacity:.7}
 
 /* ----- onderbalk: invoer (alleen op Vandaag) en tabbalk ----- */
-.bottombar{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--glass);-webkit-backdrop-filter:saturate(1.8) blur(22px);backdrop-filter:saturate(1.8) blur(22px);border-top:.5px solid var(--hair)}
+.bottombar{position:fixed;left:0;right:0;bottom:var(--kbo,0px);z-index:10;background:var(--glass);-webkit-backdrop-filter:saturate(1.8) blur(22px);backdrop-filter:saturate(1.8) blur(22px);border-top:.5px solid var(--hair)}
 .dock{padding:9px 14px 7px}
 body:not([data-tab=today]) .dock,body.indetail .dock{display:none}
 .dock .in{max-width:560px;margin:0 auto;display:flex;gap:8px;align-items:center}
@@ -365,6 +365,15 @@ body.selecting main{padding-bottom:calc(var(--bb) + 150px)}
 @media(prefers-color-scheme:dark){.shopadd .rin{background:var(--in)}}
 .shopadd button{flex:none;width:48px;height:48px;border:0;border-radius:14px;background:var(--ac);color:var(--on-ac);display:grid;place-items:center;padding:0;box-shadow:0 4px 14px rgba(47,191,91,.28)}
 .shopadd button .i{width:24px;height:24px;stroke-width:2.3}
+.shac{margin:-6px 0 14px;padding:4px 0;overflow:hidden}
+.shac .acrow{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:8px 16px;border:0;background:none;color:var(--tx);text-align:left;font-size:16px}
+.shac .acrow+.acrow{border-top:.5px solid var(--hair)}
+.shac .acrow:active{background:var(--in)}
+.shac .acrow>.i{flex:none;width:18px;height:18px;color:var(--ac)}
+.shac .acrow span{flex:1;min-width:0;display:flex;flex-direction:column}
+.shac .acrow b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shac .acrow small{color:var(--mu);font-size:13px}
+.shac .acrow em{flex:none;font-style:normal;color:var(--mu);font-size:14px}
 .srow{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--ln);cursor:pointer}
 .srow:first-child{border-top:0}
 .srow .stx{flex:1;min-width:0}.srow .stx b{display:block;font-size:17px;font-weight:500}
@@ -694,6 +703,8 @@ body.inmarkt{overflow:hidden}
 /* ---------- Kassabonnen (bon.js) ---------- */
 .hmkt.hbon{background:linear-gradient(135deg,#2fc9a3,#0d8a70);box-shadow:0 10px 24px -12px #0d8a70}
 @media(prefers-color-scheme:dark){.hmkt.hbon{box-shadow:none}}
+.hmkt.hrecs{background:linear-gradient(135deg,#ff6b8a,#d6335a);box-shadow:0 10px 24px -12px #d6335a}
+@media(prefers-color-scheme:dark){.hmkt.hrecs{box-shadow:none}}
 .bn-scan{padding:16px 18px;text-align:center}.bn-scan .pbtn{margin-top:0;flex-wrap:wrap}.bn-scan .pbtn .pri{flex:1 0 100%}.bn-scan .pbtn button{min-height:52px;font-size:16px}
 .bn-self{display:inline-block;margin-top:12px;font-size:14px}.bn-scan .sub{color:var(--mu);font-size:14px;margin:8px 0 0}.bn-scan .sub:empty{display:none}
 .bn-chk{padding:14px 16px 12px}.bn-chk>b{display:flex;align-items:center;gap:8px;font-size:17px;margin-bottom:10px}.bn-chk>b .i{width:20px;height:20px;color:var(--ac2)}

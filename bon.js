@@ -14,7 +14,7 @@ const CJ_NAMES={ah:'Albert Heijn',jumbo:'Jumbo',lidl:'Lidl',aldi:'Aldi',plus:'Pl
 const OP_URL='https://prices.openfoodfacts.org/api/v1/prices';
 let bonnen=load('cal.bonnen',[]);      // {id,s:winkel,d:'jjjj-mm-dd',tot:bedrag op de bon,img,t,l:[{n:naam,o:gelezen tekst,q:aantal,p:regelprijs,k:korting,e:'kg'|'',m:inhoud pak,u:'g'|'ml',st:stuks per pak}]}
 let alias=load('cal.bonalias',{});     // gelezen tekst (genormaliseerd) -> jouw naam, of {n:naam,m,u,st} met de inhoud die je invulde
-let view='bon', cj=null, cjBusy=null;
+let view='prod', cj=null, cjBusy=null;
 const saveBon=()=>{try{save('cal.bonnen',bonnen);save('cal.bonalias',alias)}catch(e){toast('Opslaan lukt niet: de opslag van je telefoon is vol.')} sharePush('bonnen'); sharePush('bonalias')};
 const r2=n=>Math.round(n*100)/100;
 const money=v=>{const n=parseFloat(String(v==null?'':v).replace(/\s/g,'').replace(',','.'));return isNaN(n)?null:n};
@@ -335,20 +335,20 @@ function refPrice(name,size){
   return {base:base!=null?r2(base):null,low:low!=null&&isFinite(low)?r2(low):null,how};
 }
 
-// ---------- scherm Kassabonnen ----------
+// ---------- scherm Producten (vroeger Kassabonnen): producten, bonnen en per winkel ----------
 function open(){ view=view||'bon'; drawMain() }
 function drawMain(o={}){
   const info=cjInfo(), ps=listProducts(), spent=bonnen.reduce((a,b)=>a+bonSum(b),0);
-  openPage(`${pageHead({back:'Start',title:'Kassabonnen'})}
-  <h1 class="ptitle">Kassabonnen</h1>
-  <p class="pmeta">Scan je bon, verbeter wat niet goed gelezen is, en zie of een aanbieding echt goedkoper is.</p>
+  openPage(`${pageHead({back:'Start',title:'Producten'})}
+  <h1 class="ptitle">Producten</h1>
+  <p class="pmeta">Alles over wat je koopt: prijs, voedingswaarde en aanbiedingen. Scan je bonnen, dan vult de lijst zich vanzelf.</p>
   <div class="card bn-scan"><div class="pbtn"><button class="pri" id="bncam">${ic('camera')}Bon scannen</button><button id="bnlib">${ic('image')}Kies foto</button><button id="bnpdf">${ic('file')}PDF lezen</button></div>
     <button class="lnk bn-self" id="bnself">Of typ een bon zelf in</button><p class="sub" id="bnstat"></p></div>
   <input type="file" id="bnf1" accept="image/*" capture="environment" hidden><input type="file" id="bnf2" accept="image/*" hidden><input type="file" id="bnf4" accept="application/pdf,.pdf" hidden>
   ${window.aanbod?`<div class="card lrows"><button class="lrow" id="bnao"><span class="lic" style="--c:#ff9500">${ic('tag')}</span><span class="t">Aanbiedingen<small>${esc(aanbod.summary())}</small></span>${ic('chevR','ch')}</button></div>`:''}
   <div class="card bn-chk"><b>${ic('tag')}Aanbieding checken</b><div class="mk-r"><input type="search" id="bnq" placeholder="Welk product? bijv. halfvolle melk" enterkeyhint="search" autocomplete="off"></div><div id="bnqr"></div>
     <button class="lnk" id="bnmkt">${ic('barcode')}Of scan de streepjescode</button></div>
-  <div class="segc" id="bnview"><button data-v="bon" class="${view==='bon'?'on':''}">Bonnen<span>${bonnen.length?' '+bonnen.length:''}</span></button><button data-v="prod" class="${view==='prod'?'on':''}">Producten<span>${ps.length?' '+ps.length:''}</span></button><button data-v="win" class="${view==='win'?'on':''}">Per winkel</button></div>
+  <div class="segc" id="bnview"><button data-v="prod" class="${view==='prod'?'on':''}">Producten<span>${ps.length?' '+ps.length:''}</span></button><button data-v="bon" class="${view==='bon'?'on':''}">Bonnen<span>${bonnen.length?' '+bonnen.length:''}</span></button><button data-v="win" class="${view==='win'?'on':''}">Per winkel</button></div>
   <div id="bnlist"></div>
   <p class="note">${bonnen.length?'Samen '+eur(spent)+' op '+bonnen.length+(bonnen.length===1?' bon':' bonnen')+'. ':''}${window.samen&&samen.on?'Bonnen, prijzen en producten deel je met '+esc(samen.name||'je huishouden')+'. De foto van een bon blijft op de telefoon die hem scande.':'Bonnen en prijzen blijven op je telefoon.'}<br>
   Winkelprijzen: ${info?'Checkjebon, '+info.s+' winkels, bijgewerkt '+new Date(info.t).toLocaleDateString('nl-NL',{day:'numeric',month:'long'})+'. ':'nog niet opgehaald. '}<button class="lnk" id="bncj">${info?'Bijwerken':'Ophalen'}</button></p>`,{tab:'home',keep:o.keep,back:o.back});
@@ -573,7 +573,7 @@ function edit(b,img,note,x){
 // ---------- één product: prijshistorie, normale prijs en aanbieding checken ----------
 function productPage(q){
   const p=q.key?listProducts().find(x=>x.k===q.key):null, bought=p&&p.obs.length;
-  openPage(`${pageHead({back:'Kassabonnen',title:esc(q.name)})}
+  openPage(`${pageHead({back:'Producten',title:esc(q.name)})}
   <h1 class="ptitle">${esc(p?p.n:q.name)}</h1>
   <p class="pmeta">${bought?p.obs.length+'× op je bonnen'+(p.obs[0].s?' · laatst bij '+esc(p.obs[0].s):''):p?'Gescand, nog niet op een bon':'Gezocht in je bonnen en de winkelprijzen'}</p>
   ${p?`<div class="card bn-ren"><label>Naam</label><div class="mk-r"><input type="text" id="bnren" value="${esc(p.n)}"><button id="bnrenok">Wijzig</button></div><small>Zelfde product onder een andere naam? Geef het dezelfde naam, dan worden ze samengevoegd.</small></div>`:''}
@@ -625,7 +625,7 @@ function drawNut(p,form){
 
 window.bon={open,storeTable,storeCsv,parseReceipt,verdict,priceCheck,score,sizeOf,sizeText,sizeParse,packUnit,lineUnit,cjParse,refPrice,
   cjLoad:()=>cjGet(false),cjFetch:()=>cjGet(true),cjFind:(q,z)=>cjFind(q,z),cjReady:()=>!!cj,cjInfo,
-  names:()=>products().map(p=>p.n),
+  names:()=>products().map(p=>p.n), count:()=>listProducts().length,
   catalog:()=>listProducts().map(p=>{const o=p.obs[0], q=(nut[p.k]&&nut[p.k].qty)||''; return {k:p.k,n:p.n,bought:p.obs.length,s:o?o.s:'',x:nutOf(p.n),liq:/\d\s*(ml|cl|dl|l|liter)\b/i.test(q)||!!(o&&o.u==='ml')}}),nutOf,nutName,nutAdd,nutAddAll,nutSync,nutLinked,matches:n=>products().map(p=>({n:p.n,sc:score(n,p.n)})).filter(x=>x.sc>=.5).sort((a,b)=>b.sc-a.sc).slice(0,3).map(x=>x.n),aliasOf:o=>alias[pk(o)],_data:()=>({bonnen,alias})};
 // pas openen als alle scripts er zijn (anders kan openPage uit nav.js nog ontbreken)
 if(location.hash==='#bonnen') addEventListener('DOMContentLoaded',()=>setTimeout(open,0));

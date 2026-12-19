@@ -1,4 +1,4 @@
-const APP_VERSION='4.24.0';
+const APP_VERSION='4.25.0';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -173,16 +173,18 @@ function momentOf(e){
   return m>=240&&m<630?'ontbijt':m>=690&&m<870?'lunch':m>=1020&&m<1290?'diner':'snack';
 }
 let addMoment=null;
-// na + bij een maaltijd gaat wat je daarna invoert naar dat moment; het label in de balk laat zien waarheen
+// na + bij een maaltijd gaat alles wat je daarna invoert naar dat moment, tot je het label in de balk wegtikt,
+// een ander moment kiest of het scherm Calorieën verlaat; het label laat zien waarheen
 function setMoment(k){
   addMoment=MOQ[k]?k:null; const tag=$('motag'), m=MOMENTS.find(x=>x[0]===addMoment);
-  tag.hidden=!m; tag.innerHTML=m?esc(m[1])+ic('x'):''; $('txt').placeholder=m?'Wat at je?':'Wat heb je gegeten?';
-  if(m) $('txt').focus();
+  tag.hidden=!m; tag.innerHTML=m?esc(m[1])+ic('x'):''; tag.setAttribute('aria-label',m?'Invoer gaat naar '+m[1]+'. Tik om te stoppen.':'');
+  $('txt').placeholder=m?'Wat at je?':'Wat heb je gegeten?';
+  if(m) $('txt').focus(); typeChips();
 }
 function addItems(items,tm,img){
   const t=tm||stamp(), ids=[];
   items.forEach((it,i)=>{const e={id:Date.now()+i+Math.random(),d:dkey(day),t:t+i,name:it.name,amt:it.amt,kcal:it.kcal,sc:it.sc,cat:it.cat,count:it.count??null,unit:it.unit??null,per:it.per??null,liq:it.liq??null};const mm=it.m||(it.m100&&it.k100>=0?(it.k100>0?{p:+(it.m100[0]*it.kcal/it.k100).toFixed(1),c:+(it.m100[1]*it.kcal/it.k100).toFixed(1),f:+(it.m100[2]*it.kcal/it.k100).toFixed(1)}:{p:0,c:0,f:0}):macros(it.kcal,it.cat,it.name));if(mm)e.m=mm;if(img)e.img=img;if(addMoment)e.mo=addMoment;entries.push(e);ids.push(e.id)});
-  save('cal.entries',entries); if(addMoment)setMoment(null); render();
+  save('cal.entries',entries); render(); // het gekozen moment blijft staan, zodat je er meer aan kunt toevoegen
   const k=items.reduce((a,b)=>a+b.kcal,0), hm=new Date(t).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
   toast(items.map(i=>i.name).join(', ')+' · '+k+' kcal · '+hm,()=>{entries=entries.filter(e=>!ids.includes(e.id));save('cal.entries',entries);render()});
 }
@@ -717,10 +719,16 @@ function askSheet(){
 let typeTop=[];
 function typeChips(){
   const el=$('chips'), q=norm($('txt').value).replace(/^(\d+(?:[.,]\d+)?|een|twee|drie|vier|vijf|half|halve)?\s*(gram|gr|g|ml|cl|dl|l|liter|glas|kop|stuk|stuks|portie|porties)?\s*/,'');
-  if(q.length<1){typeTop=[];el.innerHTML='';return}
   const m={};
-  entries.forEach(e=>{const k=e.name+'|'+e.amt;(m[k]=m[k]||{n:0,e:null}).n++;m[k].e=e});
-  const hist=Object.values(m).map(x=>({n:x.n,name:x.e.name,sub:x.e.amt,kcal:x.e.kcal,e:x.e}));
+  entries.forEach(e=>{const k=e.name+'|'+e.amt;(m[k]=m[k]||{n:0,e:null,mo:{}}).n++;m[k].e=e;const mo=momentOf(e);m[k].mo[mo]=(m[k].mo[mo]||0)+1});
+  const hist=Object.values(m).map(x=>({n:x.n,name:x.e.name,sub:x.e.amt,kcal:x.e.kcal,e:x.e,mo:x.mo}));
+  if(q.length<1){
+    // leeg veld met het toetsenbord open: wat jij het vaakst invult, bij een gekozen moment wat je dan meestal eet
+    const mo=addMoment, sc=x=>mo?(x.mo[mo]||0)*3+x.n:x.n;
+    typeTop=document.activeElement===$('txt')?hist.filter(x=>x.n>=2||(mo&&x.mo[mo])).sort((a,b)=>sc(b)-sc(a)||b.e.t-a.e.t).slice(0,6):[];
+    el.innerHTML=typeTop.map((x,i)=>`<button data-i="${i}">${esc(x.name)} <small>${esc(x.sub)} · ${x.kcal} kcal</small></button>`).join('');
+    return;
+  }
   const recs=(typeof recipes!=='undefined'?recipes:[]).filter(r=>!hist.some(h=>norm(h.name)===norm(r.name))).map(r=>{const t=recTotals(r);return {n:0,name:r.name,sub:'1 × portie',kcal:Math.round(t.per.k),r}});
   const rank=x=>{const n=norm(x.name);return n.startsWith(q)?0:n.split(' ').some(w=>w.startsWith(q))?1:n.includes(q)?2:9};
   typeTop=[...hist,...recs].filter(x=>rank(x)<9&&norm(x.name)!==q).sort((a,b)=>rank(a)-rank(b)||b.n-a.n||(b.e?b.e.t:0)-(a.e?a.e.t:0)).slice(0,6);
@@ -729,6 +737,7 @@ function typeChips(){
   typeTop=[...typeTop.slice(0,6-prods.length),...prods];
   el.innerHTML=typeTop.map((x,i)=>x.p?`<button data-i="${i}" class="pchip">${ic('tag')}${esc(x.name)} <small>${x.p.x&&x.p.x.v.kcal!=null?(x.p.x.est?'± ':'')+Math.round(x.p.x.v.kcal)+' kcal/100':'Producten'}</small></button>`:`<button data-i="${i}">${esc(x.name)} <small>${esc(x.sub)} · ${x.kcal} kcal</small></button>`).join('');
 }
+$('chips').onmousedown=ev=>ev.preventDefault(); // het toetsenbord blijft open bij tikken op een suggestie
 $('chips').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;const x=typeTop[+b.dataset.i];if(!x)return;
   $('txt').value='';$('dock').classList.remove('typing');typeChips();
   if(x.p) prodSheet(x.p);
@@ -1043,8 +1052,15 @@ txt.oninput=()=>{$('dock').classList.toggle('typing',txt.value.trim().length>0);
 const go=()=>{const v=txt.value;txt.value='';$('dock').classList.remove('typing');typeChips();submit(v)};
 $('send').onclick=go;
 txt.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go();txt.blur()}};
-txt.addEventListener('focus',()=>document.body.classList.add('kb'));
-txt.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==txt)document.body.classList.remove('kb')},120));
+txt.addEventListener('focus',()=>{document.body.classList.add('kb');typeChips();kbFit()});
+txt.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==txt){document.body.classList.remove('kb');if(!txt.value.trim())typeChips()}kbFit()},150));
+// het invoerveld altijd boven het toetsenbord houden: op de iPhone schuift het toetsenbord soms over vaste balken heen
+function kbFit(){
+  const v=window.visualViewport; if(!v) return;
+  const off=Math.max(0,Math.round(window.innerHeight-v.height-v.offsetTop));
+  document.documentElement.style.setProperty('--kbo',(document.body.classList.contains('kb')&&off>40?off:0)+'px');
+}
+if(window.visualViewport){visualViewport.addEventListener('resize',kbFit);visualViewport.addEventListener('scroll',kbFit)}
 
 // ---------- voice ----------
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;

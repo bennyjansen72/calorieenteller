@@ -127,8 +127,8 @@ function renderShop(){
 const segCounts=()=>{const a=shop.filter(i=>!i.done).length,b=stash.filter(s=>s.status!=='ok').length;if($('shvn1'))$('shvn1').textContent=a?' '+a:'';if($('shvn2'))$('shvn2').textContent=b?' '+b:''};
 function listBody(){
   const names=()=>[...new Set([...shop.map(i=>i.name),...Object.values(shopHist).map(h=>h.name),...stash.map(s=>s.name),...(typeof recipes!=='undefined'?recipes:[]).flatMap(r=>(r.ings||[]).map(i=>i.name))].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'nl'));
-  $('shbody').innerHTML=`<div class="shopadd"><input class="rin" id="shin" type="text" list="shdl" placeholder="Wat moet je halen?" enterkeyhint="done" autocomplete="off" autocapitalize="sentences"><button id="shgo" aria-label="Toevoegen">${ic('plus')}</button></div>
-  <datalist id="shdl">${names().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+  $('shbody').innerHTML=`<div class="shopadd"><input class="rin" id="shin" type="text" placeholder="Wat moet je halen?" enterkeyhint="done" autocomplete="off" autocorrect="off" autocapitalize="sentences" aria-autocomplete="list" aria-controls="shac"><button id="shgo" aria-label="Toevoegen">${ic('plus')}</button></div>
+  <div class="card shac" id="shac" role="listbox" hidden></div>
   <div class="shprog" id="shprog" hidden><i></i></div>
   <div id="shao"></div>
   <div id="shsug"></div>
@@ -161,7 +161,26 @@ function listBody(){
     $('shshare').disabled=!todo.length;
   };
   shopDraw=draw;
-  const add=()=>{const p=parseShop($('shin').value); if(!shopAdd(p.name,p.g,p.u,'')) return; $('shin').value=''; saveShop(); draw(); $('shin').focus()};
+  // suggesties tijdens het typen: eerst je Producten (gekocht of gescand), dan wat je eerder op de lijst zette of in recepten staat
+  let acList=[], acTop=[];
+  const acSrc=()=>{ if(acList.length) return acList; const seen=new Set(), out=[];
+    const put=(n,sub,pr)=>{const k=norm(n||''); if(!k||seen.has(k)) return; seen.add(k); out.push({n,k,sub,pr})};
+    (window.bon&&bon.catalog?bon.catalog():[]).forEach(p=>put(p.n,p.bought?p.bought+'× gekocht'+(p.s?' · '+p.s:''):'In Producten',2));
+    names().forEach(n=>{const h=shopHist[norm(n)]; put(n,h&&h.n?h.n+'× gehaald':'',h&&h.n?1:0)});
+    return acList=out };
+  const acDraw=()=>{ const box=$('shac'); if(!box) return; const p=parseShop($('shin').value), q=norm(p.name||'');
+    if(q.length<2){acTop=[];box.hidden=true;box.innerHTML='';return}
+    const rank=k=>k.startsWith(q)?0:k.split(' ').some(w=>w.startsWith(q))?1:k.includes(q)?2:9;
+    const onList=new Set(shop.filter(i=>!i.done).map(i=>norm(i.name)));
+    acTop=acSrc().map(x=>({...x,r:rank(x.k)})).filter(x=>x.r<9&&x.k!==q&&!onList.has(x.k)).sort((a,b)=>a.r-b.r||b.pr-a.pr||a.n.localeCompare(b.n,'nl')).slice(0,5);
+    box.hidden=!acTop.length;
+    box.innerHTML=acTop.map((x,i)=>`<button class="acrow" role="option" data-i="${i}">${x.pr===2?ic('tag'):ic('plus')}<span><b>${esc(x.n)}</b>${x.sub?`<small>${esc(x.sub)}</small>`:''}</span><em>${p.g?esc(fmtAmt(p.g,p.u)):''}</em></button>`).join('') };
+  const add=()=>{const p=parseShop($('shin').value); if(!shopAdd(p.name,p.g,p.u,'')) return; $('shin').value=''; acDraw(); saveShop(); draw(); $('shin').focus()};
+  $('shin').oninput=acDraw;
+  // niet uit het veld springen bij tikken op een suggestie, dan blijft het toetsenbord open
+  $('shac').onmousedown=e=>e.preventDefault();
+  $('shac').onclick=e=>{const b=e.target.closest('[data-i]'); if(!b) return; const x=acTop[+b.dataset.i]; if(!x) return; const p=parseShop($('shin').value);
+    shopAdd(x.n,p.g,p.u,''); $('shin').value=''; acDraw(); saveShop(); draw(); $('shin').focus()};
   const del=id=>{const b=JSON.stringify(shop),it=shop.find(i=>i.id===id);if(!it)return;shop=shop.filter(i=>i.id!==id);saveShop();draw();toast(it.name.charAt(0).toUpperCase()+it.name.slice(1)+' verwijderd.',shopUndo(b))};
   $('shgo').onclick=add; $('shin').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add()}};
   const list=$('shlist');
