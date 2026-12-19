@@ -44,6 +44,7 @@ const TYPE=('dessert pudding vla toetje mousse soep saus dressing chips ijs koek
   'vulling cordon licht lamp bolognese carbonara roerbak tagliatelle penne fusilli '+
   'smaak flavour flavor stengel stick pate cola bier wijn moes vanille pod capsule wasmiddel '+
   'biscuit compote crumble breaker vochtig gevuld gekookt miso '+
+  'gebak kano spritsen gevulde lollie lolly ijslollie waterijs '+
   'afwasmiddel wasmiddel middel shampoo douche zeep tandpasta kaars luchtverfrisser reiniger').split(' ').map(stem);
 // ook de meervouden: 'groenten' wordt 'groent', 'groente' blijft 'groente'
 const TYPES=new Set(TYPE.concat(...TYPE.map(t=>[stem(t+'n'),stem(t+'en'),stem(t+'s')])));
@@ -186,12 +187,12 @@ function cost(c,n){
 
 // ---------- alles samen ----------
 // items: [{id,name,g,u}]   ix: index() van alle producten en aanbiedingen (offer:true, a, now, was), elk met s (winkel)
-// opts: {stores: winkels om te tonen (anders alles), choice: {naam op je lijst: {winkel: {n: gekozen product} of {x:1} = niet bij deze winkel}}, min: deel van de producten dat een winkel moet hebben om mee te doen}
+// opts: {stores: winkels om te tonen (anders alles), ok(naam, product): extra controle of het hetzelfde soort product is, choice: {naam op je lijst: {winkel: {n: gekozen product} of {x:1} = niet bij deze winkel}}, min: deel van de producten dat een winkel moet hebben om mee te doen}
 function compare(items,ix,opts){
   opts=opts||{}; const choice=opts.choice||{}, only=opts.stores&&opts.stores.length?new Set(opts.stores):null;
   const rows=items.map(it=>{
     const key=nrm(it.name), ch=choice[key]||{}, nw=new Set(toks(syn(it.name))).size;
-    const q=syn(it.name), hits=find(ix,q).filter(h=>(!only||only.has(ix.items[h.i].s))&&!junk(ix.items[h.i])&&!composite(q,ix.items[h.i].n)).map(h=>rate(ix,q,h));
+    const q=syn(it.name), hits=find(ix,q).filter(h=>(!only||only.has(ix.items[h.i].s))&&!junk(ix.items[h.i])&&!composite(q,ix.items[h.i].n)&&(!opts.ok||opts.ok(it.name,ix.items[h.i].n))).map(h=>rate(ix,q,h));
     // de beste woordmatch telt: zijn er producten met precies jouw woorden, dan alleen die (geen 'karnemelk' bij 'melk' als er gewone melk is)
     const sizes=new Map(); hits.forEach(h=>{ const c=ix.items[h.i]; if(!sizes.has(h.i)) sizes.set(h.i,c._z===undefined?(c._z=sizeOf(c.z,c.n)):c._z) });
     const top=hits.length?Math.max(...hits.map(h=>h.q)):0;
@@ -267,6 +268,35 @@ function options(ix,item,store,q){
   return out.sort((a,b)=>b.q-a.q||a.cost-b.cost).slice(0,60);
 }
 
-const api={composite,purity,syn,nrm,toks,hit,score,needOf,stem,STOP,sizeOf,kindOf,index,find,target,packs,cost,compare,summarize,options};
+// ---------- richtprijs: wat kost jouw product gewoonlijk bij deze winkels ----------
+// Per winkel het gewoonste product dat bij je naam past: al je woorden erin, zo min mogelijk extra woorden ('Houdbare', 'Light', 'Gerookte', een merk),
+// geen andere soort of samengesteld product. Bij gelijke stand het goedkoopste per kilo, liter of stuk. Geen aanbiedingen: dit is de normale prijs.
+// item: {name, g, u} (g/u: de inhoud die je zelf koopt, mag leeg)   ok(naam, product): extra controle op de soort (shop.js productMatch)
+const BIO=/\b(bio|biologisch|biologische|eko|fairtrade|premium|excellent|finest|deluxe|selection)\b/;
+const END=/(en|s|n|e)$/;
+const FILL=new Set(['ca','los','naturel','vers','stuk','per','pak','gram','tros','net','zak','schaal','bakje','kilo','voordeelverpakking'].map(stem));
+function unitOf(p,z){ if(!z) return null; if(z.m>0&&(z.u==='g'||z.u==='ml')) return {per:z.u==='g'?'kg':'l',v:r2(p/(z.m/1000))}; if(z.st>0) return {per:'st',v:r2(p/z.st)}; return null }
+function plain(ix,item,stores,ok){
+  const q=syn(item.name), a=[...new Set(toks(q))], only=stores&&stores.length?new Set(stores):null, out={};
+  if(!ix||!a.length) return out;
+  const szOf=c=>c._z===undefined?(c._z=sizeOf(c.z,c.n)):c._z;
+  const hs=find(ix,q).filter(h=>{ const c=ix.items[h.i]; return (!only||only.has(c.s))&&!c.offer&&!junk(c)&&!composite(q,c.n)&&(!ok||ok(item.name,c.n)) }).map(h=>rate(ix,q,h));
+  if(!hs.length) return out;
+  // alleen als je zelf weet welke inhoud je koopt, telt de inhoud mee
+  const tgt=item&&item.g>0?target(item,hs.map(h=>szOf(ix.items[h.i])).filter(Boolean)):null;
+  hs.forEach(h=>{ const c=ix.items[h.i], z=szOf(c), extra=toks(c.n).filter(x=>!FILL.has(x)&&!BIO.test(x)&&!a.some(w=>hit(w,x)||hit(x,w))).length;
+    const k=kindOf(z), same=!tgt||!k?0:(k===tgt.k?1:0), u=unitOf(c.p,z);
+    // bio, fairtrade of luxe: ook goed, maar niet de gewone prijs. Dezelfde inhoud als wat jij koopt: beter.
+    const fancy=BIO.test(nrm(c.n))&&!BIO.test(nrm(q))?2:0, near=same&&tgt&&(k==='st'?z.st:z.m)>0&&Math.abs((k==='st'?z.st:z.m)/tgt.v-1)<=.15?1:0;
+    // hetzelfde woord, ook enkelvoud/meervoud ('citroen' en 'citroenen'), telt als precies; 'karnemelk' bij 'melk' niet
+    const nt=toks(c.n), ex=a.filter(w=>nt.some(x=>x===w||x.replace(END,'')===w||w.replace(END,'')===x)).length;
+    const sc=ex*4+h.inHead*2-h.foreign*5+h.sc-extra*1.5-fancy-(z?0:.25)+same+near, cur=out[c.s];
+    const better=!cur||sc>cur.sc+.01||(Math.abs(sc-cur.sc)<=.01&&((u&&cur.u&&u.per===cur.u.per?u.v<cur.u.v:c.p<cur.p)));
+    if(better) out[c.s]={n:c.n,p:c.p,z,u,sc,extra,unsure:ex<a.length||h.foreign>0} });
+  Object.values(out).forEach(o=>delete o.sc);
+  return out;
+}
+
+const api={composite,purity,syn,nrm,toks,hit,score,needOf,stem,STOP,sizeOf,kindOf,index,find,target,packs,cost,compare,summarize,options,plain,unitOf};
 if(typeof module!=='undefined'&&module.exports) module.exports=api; else root.LijstPrijs=api;
 })(typeof self!=='undefined'?self:this);

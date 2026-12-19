@@ -346,6 +346,96 @@ function refPrice(name,size){
   return {base:base!=null?r2(base):null,low:low!=null&&isFinite(low)?r2(low):null,how};
 }
 
+// ---------- richtprijzen: wat je producten normaal kosten bij de supermarkten die jij aanvinkt ----------
+// Uit dezelfde Checkjebon-prijzen (normale prijs, zonder aanbiedingen). Per winkel het gewoonste product met jouw naam, van dezelfde soort
+// (shop.js productMatch: geen citroenlimonade bij citroen) en niet samengesteld (LijstPrijs.plain). Je keuze in cal.richtwinkels, alleen op deze telefoon.
+const RP_ALL=['Albert Heijn','Jumbo','Lidl','Plus','Dirk','Hoogvliet','DekaMarkt','Spar','Vomar','Poiesz'];
+let rpStores=load('cal.richtwinkels',[]), rpIx=null, rpOf=null;
+const rpMemo=new Map();
+const rpOn=()=>rpStores.length>0;
+function rpIndex(){
+  if(!cj||!window.LijstPrijs) return null;
+  if(rpIx&&rpOf===cj) return rpIx;
+  rpIx=LijstPrijs.index(cj.list); rpOf=cj; rpMemo.clear(); return rpIx;
+}
+// {winkel: {n: product, p: prijs per pak, z: inhoud, u: {per, v} prijs per kg/l/stuk, unsure}} of null als er (nog) niets te zoeken valt
+function rpFor(name){
+  if(!rpOn()) return null; const ix=rpIndex(); if(!ix) return null;
+  const key=pk(name)+'|'+rpStores.join(','); if(rpMemo.has(key)) return rpMemo.get(key);
+  const z=sizeFor(name), item={name,g:z?(z.m>0?z.m:z.st):null,u:z?(z.m>0?z.u:'st'):''};
+  let r={}; try{ r=LijstPrijs.plain(ix,item,rpStores,typeof productMatch==='function'?productMatch:null) }catch(e){ console.warn('richtprijs',e) }
+  rpMemo.set(key,r); return r;
+}
+// goedkoopste: per kilo, liter of stuk als die bij allemaal hetzelfde is, anders per pak
+function rpBest(r){
+  const xs=rpStores.map(s=>r[s]).filter(Boolean); if(xs.length<2) return null;
+  const per=xs[0].u&&xs.every(x=>x.u&&x.u.per===xs[0].u.per)?xs[0].u.per:'';
+  const v=x=>per?x.u.v:x.p, min=Math.min(...xs.map(v));
+  return x=>x&&v(x)<=min+.001;
+}
+const uTxt=u=>u?eur(u.v).replace('€\u00a0','€')+'/'+(u.per==='st'?'st':u.per):'';
+function rpChips(name){
+  const r=rpFor(name); if(!r) return '';
+  const best=rpBest(r);
+  return rpStores.map(s=>{ const x=r[s];
+    return x?`<i class="rp-c${best&&best(x)?' best':''}"><em>${esc(SHORT[s]||s)}</em>${eur(x.p)}${x.u?`<small>${uTxt(x.u)}</small>`:''}</i>`:`<i class="rp-c no"><em>${esc(SHORT[s]||s)}</em>–</i>` }).join('');
+}
+// de chips per product pas na het tekenen invullen, een paar tegelijk, zodat de lijst meteen te zien is
+let rpRun=0;
+function rpFill(box){
+  if(!rpOn()) return;
+  const go=()=>{ const id=++rpRun, els=[...box.querySelectorAll('[data-rp]:not(.done)')];
+    const step=()=>{ if(id!==rpRun||!box.isConnected) return; const t=performance.now();
+      while(els.length&&performance.now()-t<25){ const el=els.shift(); el.innerHTML=rpChips(el.dataset.rp); el.classList.add('done') }
+      if(els.length) setTimeout(step,0) };
+    setTimeout(step,0) };
+  if(cj) return go();
+  cjGet(false).then(d=>{ if(d) go(); else box.querySelectorAll('[data-rp]').forEach(el=>el.innerHTML='') }).catch(()=>{});
+}
+// bovenaan de lijst: welke winkels, en wijzigen
+function rpBar(){
+  if(!rpOn()) return `<button class="bn-rpbar" id="bnrp">${ic('tag')}<span><b>Richtprijzen per winkel</b><small>Vink je supermarkt aan, dan zie je bij elk product wat het daar normaal kost</small></span>${ic('chevR','ch')}</button>`;
+  return `<div class="bn-rpbar on">${ic('tag')}<span>Richtprijzen van <b>${rpStores.map(s=>esc(s)).join(', ')}</b>${cjInfo()?'':'<small>Nog geen winkelprijzen op je telefoon.</small>'}</span><button class="lnk" id="bnrp">Wijzig</button></div>`;
+}
+function rpPick(done){
+  const all=cj&&cj.stores.length?[...cj.stores].sort((a,b)=>RP_ALL.indexOf(a)-RP_ALL.indexOf(b)||a.localeCompare(b,'nl')):RP_ALL;
+  openSheet(`<h3 style="text-transform:none">Richtprijzen van welke winkels?</h3><p>Vink de supermarkten aan waar je komt. Bij elk product zie je dan wat het daar normaal kost, per pak en per kilo, liter of stuk. Groen is het goedkoopst.</p>
+  <div class="fchips wrap" id="rpsts">${all.map(s=>`<button data-s="${esc(s)}" class="${rpStores.includes(s)?'on':''}">${esc(s)}</button>`).join('')}</div>
+  <p class="sub" style="margin-top:10px">Prijzen van Checkjebon (gratis open data), zonder aanbiedingen. Aldi en Ekoplaza staan daar nu niet in.</p>
+  <button class="btn" id="rpok" style="margin-top:12px">Klaar</button>`);
+  $('rpsts').onclick=e=>{ const b=e.target.closest('button'); if(b) b.classList.toggle('on') };
+  $('rpok').onclick=async()=>{
+    rpStores=[...$('rpsts').querySelectorAll('button.on')].map(b=>b.dataset.s); rpMemo.clear();
+    try{ save('cal.richtwinkels',rpStores) }catch(e){}
+    closeSheet();
+    if(rpOn()&&!cj){ const d=await cjGet(false).catch(()=>null);
+      if(!d){ toast('Winkelprijzen ophalen…'); try{ await cjGet(true) }catch(e){ toast('Winkelprijzen ophalen lukt nu niet. Controleer je internet.') } } }
+    if(done) done();
+  };
+}
+// op de productpagina: per aangevinkte winkel welk product en wat het kost
+function rpCard(box,name){
+  if(!box) return;
+  if(!rpOn()){ box.innerHTML=`<b class="bn-nh">Richtprijs per winkel</b><p class="sub">Vink je supermarkten aan, dan zie je hier wat dit daar normaal kost.</p><div class="pbtn"><button id="rppick">${ic('tag')}Kies winkels</button></div>`; $('rppick').onclick=()=>rpPick(()=>rpCard(box,name)); return }
+  const draw=()=>{
+    const r=rpFor(name), info=cjInfo();
+    if(!r){ box.innerHTML=`<b class="bn-nh">Richtprijs per winkel</b><p class="sub">Nog geen winkelprijzen op je telefoon.</p><div class="pbtn"><button id="rpget">${ic('down')}Winkelprijzen ophalen</button></div>`;
+      $('rpget').onclick=async()=>{ const b=$('rpget'); b.disabled=true; b.textContent='Ophalen…'; try{ await cjGet(true); draw() }catch(e){ b.disabled=false; b.textContent='Opnieuw proberen'; toast('Ophalen lukt nu niet. Controleer je internet.') } };
+      return }
+    const best=rpBest(r);
+    box.innerHTML=`<b class="bn-nh">Richtprijs per winkel <small>normale prijs</small></b>
+      <ul class="bp-l rp-l">${rpStores.map(s=>{ const x=r[s];
+        if(!x) return `<li><span><i class="gk-dot" style="--c:${colorOf(s)}"></i>${esc(s)}<small>Niet gevonden</small></span><b>–</b></li>`;
+        const zt=x.z?sizeText(x.z):'';
+        return `<li class="${best&&best(x)?'best':''}"><span><i class="gk-dot" style="--c:${colorOf(s)}"></i>${esc(s)}<small>${esc(x.n)}${zt&&!norm(x.n).includes(norm(zt))?' · '+esc(zt):''}${x.unsure?' · controleer':''}</small></span><b>${eur(x.p)}${x.u?`<small>${uTxt(x.u)}</small>`:''}</b></li>` }).join('')}</ul>
+      <p class="mk-src">Checkjebon${info?', '+new Date(info.t).toLocaleDateString('nl-NL',{day:'numeric',month:'short'}):''}. Groen is het goedkoopst${best&&r[rpStores.find(s=>r[s])]&&r[rpStores.find(s=>r[s])].u?' per kilo, liter of stuk':''}. <button class="lnk" id="rpchg">Wijzig winkels</button></p>`;
+    $('rpchg').onclick=()=>rpPick(()=>rpCard(box,name));
+  };
+  if(cj) return draw();
+  box.innerHTML='<b class="bn-nh">Richtprijs per winkel</b><p class="sub">Even zoeken…</p>';
+  cjGet(false).then(draw).catch(draw);
+}
+
 // ---------- scherm Producten (vroeger Kassabonnen): producten per soort, bonnen en per winkel ----------
 // Soort = dezelfde afdelingen als bij Boodschappen (shop.js: AISLES, aisleFor, setAisle); een andere keuze geldt op beide plekken.
 let pq='', pcat='';
@@ -449,16 +539,19 @@ function drawList(){
       const ee=e?` · <span class="bn-eat">${e}× gegeten</span>`:'';
       const on=typeof onShop==='function'&&onShop(p.n);
       const acts=`<span class="bn-acts"><button class="bn-act${on?' on':''}" data-a="shop" aria-label="${on?'Van je boodschappenlijst halen':'Op je boodschappenlijst'}">${ic(on?'check':'cart')}</button><button class="bn-act cal" data-a="cal" aria-label="Bij je calorieën">${ic('plus')}</button></span>`;
-      if(!p.obs.length) return `<div class="lrow bn-prow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small>Gescand, nog niet op een bon${ee}</small>${kc(p)}</span>${acts}</div>`;
+      const rp=rpOn()?`<span class="rp-row" data-rp="${esc(p.n)}"></span>`:'';
+      if(!p.obs.length) return `<div class="lrow bn-prow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small>Gescand, nog niet op een bon${ee}</small>${kc(p)}${rp}</span>${acts}</div>`;
       const o=p.obs[0],b=median(p.obs.map(x=>x.r));
-      return `<div class="lrow bn-prow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small><b class="bn-np">${eur(b)}</b> · ${p.obs.length}× gekocht · laatst ${eur(o.paid)}${o.e?'/kg':''}${!o.e&&o.per?' ('+perTxt(o.upaid,o.per)+')':''}${o.s?' bij '+esc(o.s):''}${ee}</small>${kc(p)}</span>${acts}</div>`};
-    box.innerHTML=`<div class="fchips bn-cats" id="bncat"><button data-c="" class="${pcat?'':'on'}">Alles <span>${hit.length}</span></button>${AIS().filter(a=>cnt[a[0]]).map(a=>`<button data-c="${a[0]}" class="${pcat===a[0]?'on':''}">${a[2]} ${esc(a[1].split(/,| en /)[0])} <span>${cnt[a[0]]}</span></button>`).join('')}</div>`
+      return `<div class="lrow bn-prow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small><b class="bn-np">${eur(b)}</b> · ${p.obs.length}× gekocht · laatst ${eur(o.paid)}${o.e?'/kg':''}${!o.e&&o.per?' ('+perTxt(o.upaid,o.per)+')':''}${o.s?' bij '+esc(o.s):''}${ee}</small>${kc(p)}${rp}</span>${acts}</div>`};
+    box.innerHTML=rpBar()+`<div class="fchips bn-cats" id="bncat"><button data-c="" class="${pcat?'':'on'}">Alles <span>${hit.length}</span></button>${AIS().filter(a=>cnt[a[0]]).map(a=>`<button data-c="${a[0]}" class="${pcat===a[0]?'on':''}">${a[2]} ${esc(a[1].split(/,| en /)[0])} <span>${cnt[a[0]]}</span></button>`).join('')}</div>`
       +dupHtml()
       +(groups.length?groups.map(([a,xs])=>(`<h2 class="aisle"><span class="aem" aria-hidden="true">${a[2]}</span>${esc(a[1])}<span class="an">${xs.length}</span></h2>`)+`<div class="card lrows bn-plist">${xs.map(row).join('')}</div>`).join('')
-        +`<p class="note">${ic('cart','ni')} zet een product op je boodschappenlijst (nog een keer tikken haalt het eraf), ${ic('plus','ni')} schrijft het bij je calorieën van vandaag. Per soort staat bovenaan wat je het vaakst koopt. Het bedrag vooraan is de normale prijs: het midden van wat je ervoor betaalde zonder korting. Groen is de voedingswaarde per 100 g of ml; ± is een schatting. Staat iets bij de verkeerde soort? Tik erop en kies een andere.</p>`
+        +`<p class="note">${ic('cart','ni')} zet een product op je boodschappenlijst (nog een keer tikken haalt het eraf), ${ic('plus','ni')} schrijft het bij je calorieën van vandaag. Per soort staat bovenaan wat je het vaakst koopt. Het bedrag vooraan is de normale prijs: het midden van wat je ervoor betaalde zonder korting. Groen is de voedingswaarde per 100 g of ml; ± is een schatting.${rpOn()?' Daaronder de richtprijs per pak bij je winkels (Checkjebon, zonder aanbiedingen), klein de prijs per kilo, liter of stuk; groen is het goedkoopst.':''} Staat iets bij de verkeerde soort? Tik erop en kies een andere.</p>`
         :`<div class="card emptyst"><b>Niets gevonden</b><p>Geen product met “${esc(pq.trim())}”. Check hierboven de prijs in alle winkels, of scan het product.</p></div>`);
     const redraw=()=>{ const y=scrollY; drawList(); scrollTo(0,y) };
+    rpFill(box);
     box.onclick=e=>{
+      if(e.target.closest('#bnrp')){ rpPick(redraw); return }
       const c=e.target.closest('#bncat button'); if(c){ pcat=c.dataset.c; drawList(); return }
       const dd=e.target.closest('[data-dup]'); if(dd){ const d=dupes()[+dd.dataset.i]; if(d){ (dd.dataset.dup==='ja'?mergeDupe:notDupe)(d,redraw) } return }
       const r=e.target.closest('[data-k]'); if(!r) return; const p=all.find(x=>x.k===r.dataset.k); if(!p) return;
@@ -696,12 +789,14 @@ function productPage(q){
     <small>Geef producten die hetzelfde zijn dezelfde naam, dan worden ze samengevoegd. De oude schrijfwijze onthoud ik: staat die op een volgende bon of scan, dan komt het hier terecht.</small>
     ${(()=>{const sp=spellings(p);return sp.length?`<div class="bn-sp"><span>Herkent ook</span>${sp.slice(0,12).map(t=>`<i>${esc(t)}</i>`).join('')}</div>`:''})()}</div>`:''}
   ${p?'<div class="card bn-nut" id="bnnut"></div>':''}
+  <div class="card bn-rp" id="bnrpc"></div>
   <div class="card bn-pc" id="bnpc"></div>
 `,{tab:'home'});
   $('rback').onclick=()=>drawMain({back:true});
   const z=p&&nut[p.k]&&nut[p.k].qty?nut[p.k].qty:'';
   priceCheck($('bnpc'),{name:p?p.n:q.name,key:p?p.k:'',code:q.code||(p&&nut[p.k]?nut[p.k].code:''),size:q.size||z});
   if(p) drawNut(p);
+  rpCard($('bnrpc'),p?p.n:q.name);
   if(p){
     const shopBtn=()=>{ const on=typeof onShop==='function'&&onShop(p.n), b=$('bnshop'); if(!b) return; b.classList.toggle('on',on); b.innerHTML=ic(on?'check':'cart')+'<span>'+(on?'Op je lijst':'Op boodschappenlijst')+'</span>' };
     const cats=()=>{ const c=catOf(p.n); $('bncatv').textContent=catName(c); $('bncat2').innerHTML=AIS().map(a=>`<button data-c="${a[0]}" class="${a[0]===c?'on':''}">${a[2]} ${esc(a[1])}</button>`).join('') };
@@ -750,7 +845,7 @@ function drawNut(p,form){
 }
 
 window.bon={open,storeTable,storeCsv,parseReceipt,verdict,priceCheck,score,sizeOf,sizeText,sizeParse,packUnit,lineUnit,cjParse,refPrice,
-  cjLoad:()=>cjGet(false),cjFetch:()=>cjGet(true),cjFind:(q,z)=>cjFind(q,z),cjReady:()=>!!cj,cjInfo,
+  cjLoad:()=>cjGet(false),richt:n=>rpFor(n),richtStores:()=>rpStores,cjFetch:()=>cjGet(true),cjFind:(q,z)=>cjFind(q,z),cjReady:()=>!!cj,cjInfo,
   names:()=>products().map(p=>p.n), count:()=>listProducts().length,
   catalog:()=>listProducts().map(catItem),nutOf,nutName,generalName,nutAdd,nutAddAll,nutSync,nutLinked,matches:n=>products().map(p=>({n:p.n,sc:score(n,p.n)})).filter(x=>x.sc>=.5).sort((a,b)=>b.sc-a.sc).slice(0,3).map(x=>x.n),aliasOf:o=>alias[pk(o)],_data:()=>({bonnen,alias})};
 // pas openen als alle scripts er zijn (anders kan openPage uit nav.js nog ontbreken)
