@@ -17,7 +17,10 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
     'Melkchocolade reep':false,'Barilla spaghetti 500 g':true,'Pastasaus basilico':false,'AH Kipfilet 500 g':true,'Aardbeienjam':false};
   m.forEach(([q,n,v])=>assert.strictEqual(v,want[n],q+' / '+n));
   // de soort die je zelf koos telt: 'citroen' bij Dranken gezet -> verse citroenen passen dan niet
-  assert.strictEqual(await p.evaluate(()=>{ setAisle('citroen','dranken'); const r=productMatch('citroen','AH Citroenen 4 stuks'); setAisle('citroen','groente'); return r }),false);
+  assert.strictEqual(await p.evaluate(()=>{ setAisle('citroen','dranken'); const r=productMatch('citroen','AH Citroenen 4 stuks'); setAisle('citroen','fruit'); return r }),false);
+  // groente, fruit en verse kruiden apart (v4.33)
+  const a=await p.evaluate(()=>['tomaten','aardappelen','appels','bananen','verse basilicum','peterselie','gedroogde basilicum','kruidenboter','fruitsalade','avocado','komkommer','citroen'].map(n=>aisleFor(n)));
+  assert.deepStrictEqual(a,['groente','groente','fruit','fruit','kruiden','kruiden','bakken','zuivel','fruit','fruit','groente','fruit']);
   assert.deepStrictEqual(errs,[]);
   console.log('soortmatch: alles goed');
   await b.close();srv.close();

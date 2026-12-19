@@ -34,7 +34,7 @@ const shot=process.argv[2];
   assert.ok(JSON.parse(await p.evaluate(()=>localStorage.getItem('cal.notsame')))['lactofree halfvolle melk|lactofree melk']);
   await p.reload();await p.waitForSelector('#bnlist h2.aisle');assert.ok(!(await p.$('.bn-dup')),'nee blijft onthouden');
   const heads=await p.$$eval('#bnlist h2.aisle',x=>x.map(e=>e.childNodes[1].textContent));
-  assert.deepStrictEqual(heads.slice(0,4),['Groente en fruit','Brood en gebak','Vlees, vis en vega','Vleeswaren'],heads.join());
+  assert.deepStrictEqual(heads.slice(0,4),['Fruit','Brood en gebak','Vlees, vis en vega','Vleeswaren'],heads.join());
   assert.ok(heads.includes('Drogisterij en huishouden')&&heads.includes('Dranken')&&heads.includes('Beleg'),heads.join());
   // aparte soorten kaas, vleeswaren en beleg (v4.27)
   const inCat=c=>p.$$eval('#bnlist .lrow .t',x=>x.map(e=>e.firstChild.textContent));

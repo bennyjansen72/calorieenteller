@@ -164,7 +164,7 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   // afdelingen en hoeveelheden herkennen
   for(const t of ['2 pakken melk','500 g gehakt','tomaten','pindakaas','6 eieren','wc-papier','iets raars'])await p.fill('#shin',t),await p.press('#shin','Enter');
   const aisles=await p.$$eval('#shlist h2.aisle',e=>e.map(x=>x.textContent.replace(/\d+$/,'').trim()));
-  assert.deepStrictEqual(aisles,['🥦Groente en fruit','🥩Vlees, vis en vega','🥛Zuivel en eieren','🍯Beleg','🧴Drogisterij en huishouden','🛒Overig'],'afdelingen in looproute: '+aisles);
+  assert.deepStrictEqual(aisles,['🥦Groente','🥩Vlees, vis en vega','🥛Zuivel en eieren','🍯Beleg','🧴Drogisterij en huishouden','🛒Overig'],'afdelingen in looproute: '+aisles);
   assert((await p.textContent('.srow:has-text("melk")')).includes('2×'),'2 pakken melk wordt 2×');
   assert((await p.textContent('.srow:has-text("gehakt")')).includes('500 g'),'500 g gehakt');
   await p.fill('#shin','1 pak melk');await p.press('#shin','Enter');
@@ -181,7 +181,7 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   await p.click('#shclear');await p.click('#undo');assert(await p.isVisible('#shlist h2.hrow'),'wissen ongedaan maken');
   await p.click('#shclear');assert(await p.isVisible('#shsugc [data-n=tomaten]'),'vaak gehaald');
   await p.click('#shsugc [data-n=tomaten]');assert(await p.isVisible('.srow:has-text("tomaten")'),'suggestie toegevoegd');
-  assert((await p.evaluate(()=>shopText())).includes('🥦 Groente en fruit\n- tomaten'),'gedeelde lijst per afdeling');
+  assert((await p.evaluate(()=>shopText())).includes('🥦 Groente\n- tomaten'),'gedeelde lijst per afdeling');
   await p.evaluate(()=>{shop=[];saveShop();renderShop()});
   await p.evaluate(()=>{recipes=[{id:'a',name:'Pannenkoeken',por:'4',notes:'',ings:[{name:'bloem',g:'250',k:'350',p:'10',c:'73',f:'1'},{name:'melk',g:'500',k:'46',p:'3',c:'5',f:'2'}]},{id:'b',name:'Brood',por:'2',notes:'',ings:[{name:'bloem',g:'100',k:'350',p:'10',c:'73',f:'1'},{name:'zout',g:'',k:'0',p:'0',c:'0',f:'0'}]}];saveRecipes()});
   await p.click('#tab-recipes');await p.click('.rtile[data-id=a] .rtt');
