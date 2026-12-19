@@ -11,7 +11,7 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   const errs=[];p.on('pageerror',e=>errs.push(e.message));
   await c.route('https://raw.githubusercontent.com/**',r=>r.fulfill({contentType:'application/json',body:'[]',headers:{'access-control-allow-origin':'*'}}));
   await p.goto(url);
-  await p.click('#hbon'); await p.waitForSelector('text=PDF lezen');
+  await p.click('#hbon'); await p.waitForSelector('#bnpdf');
   await p.screenshot({path:'/tmp/pdf0.png'});
   // digitale bon: tekstlaag
   let ocr=0; await p.exposeFunction('ocrUsed',()=>ocr++);

@@ -909,3 +909,38 @@ a.btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decora
 .chips .pchip{display:inline-flex;align-items:center;gap:6px}.chips .pchip .i{width:15px;height:15px;color:#ff2d55}
 .ao-psq{margin:4px 0 14px}.ao-psq input::-webkit-search-cancel-button{opacity:.6}
 .ao-qn{margin:0 0 4px}.ao-st small{color:var(--mu);font-weight:500}
+/* Producten make-over (v4.26): gereedschap bovenin, soorten, snelle knoppen */
+.bn-tools{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:4px 0 6px}
+.bn-tools button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:76px;border:0;border-radius:16px;background:var(--card);box-shadow:var(--sh);color:var(--tx);font-size:12.5px;font-weight:550;line-height:1.15;padding:10px 4px;text-align:center}
+.bn-tools button .i{width:24px;height:24px;color:var(--ac2)}
+.bn-tools button:first-child{background:var(--ac);color:var(--on-ac)}.bn-tools button:first-child .i{color:inherit}
+.bn-tools button:active{filter:brightness(.95)}
+@media(prefers-color-scheme:dark){.bn-tools button{background:var(--in)}.bn-tools button:first-child{background:var(--ac)}}
+.bn-tools+.bn-self{display:block;margin:2px auto 0;font-size:14px}
+.bn-stat{color:var(--mu);font-size:14px;text-align:center;margin:6px 0 10px}.bn-stat:empty{display:none}
+#bnsrch[hidden]{display:none}
+#bnsrch .psearch{margin-bottom:10px}
+.bn-pchk{display:flex;align-items:center;gap:9px;width:100%;min-height:46px;border:0;border-radius:14px;background:var(--card);box-shadow:var(--sh);color:var(--tx);font-size:15px;padding:0 14px;margin:0 0 12px;text-align:left}
+.bn-pchk span{flex:1;min-width:0}.bn-pchk .i{width:18px;height:18px;color:var(--mu);flex:none}.bn-pchk .i:first-child{color:#ff9500}
+@media(prefers-color-scheme:dark){.bn-pchk{background:var(--in)}}
+.bn-cats{margin-bottom:4px}.bn-cats button span{color:var(--mu);font-weight:400;font-size:13px}.bn-cats button.on span{color:inherit;opacity:.7}
+#bnlist h2.aisle:first-of-type{margin-top:10px}
+.bn-prow{cursor:pointer;gap:10px;padding-right:12px}
+.bn-prow .t small .bn-np{color:var(--tx);font-weight:600}
+.bn-acts{display:flex;gap:6px;flex:none}
+.bn-act{width:38px;height:38px;border:0;border-radius:50%;background:var(--in);color:var(--tx);display:grid;place-items:center;padding:0}
+.bn-act .i{width:19px;height:19px}
+.bn-act.cal{color:var(--ac2)}
+.bn-act.on{background:var(--ac);color:var(--on-ac)}
+.bn-act:active{transform:scale(.92)}
+.note .i.ni{width:15px;height:15px;vertical-align:-3px}
+.bn-pacts{display:flex;gap:8px;margin:0 0 12px}
+.bn-pacts button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:50px;border:0;border-radius:14px;background:var(--card);box-shadow:var(--sh);color:var(--tx);font-size:15.5px;font-weight:550;padding:0 10px}
+.bn-pacts button .i{width:20px;height:20px}
+.bn-pacts button.pri{background:var(--ac);color:var(--on-ac)}
+.bn-pacts button.pri.on{background:var(--in);color:var(--ac2);box-shadow:none}
+@media(prefers-color-scheme:dark){.bn-pacts button{background:var(--in)}.bn-pacts button.pri{background:var(--ac)}.bn-pacts button.pri.on{background:var(--in)}}
+.bn-cat .lrow .v{color:var(--tx);font-weight:550;white-space:normal;text-align:right;max-width:55%}
+.bn-cat .lrow .ch{transition:transform .2s}.bn-cat .lrow.open .ch{transform:rotate(90deg)}
+.bn-cat #bncat2{padding:2px 0 14px;gap:7px}.bn-cat #bncat2[hidden]{display:none}
+.bn-cat .fchips.wrap button{height:32px;font-size:13.5px;padding:0 12px}
