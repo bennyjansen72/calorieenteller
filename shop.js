@@ -77,6 +77,8 @@ function guessAisle(name){
   return 'overig';
 }
 const aisleFor=name=>{const own=aisleOf[norm(String(name||''))];return AISLE[own]?own:guessAisle(name)};
+// afdeling kiezen (ook vanuit Producten): alleen bewaren als die afwijkt van de gok
+function setAisle(name,a){ const k=norm(String(name||'')); if(!k||!AISLE[a]) return; if(a===guessAisle(name)) delete aisleOf[k]; else aisleOf[k]=a; try{save('cal.aisle',aisleOf)}catch(e){} sharePush('aisle') }
 
 // "500 g gehakt", "2 pakken melk", "6 eieren": hoeveelheid apart, de naam zonder verpakking
 function parseShop(t){
@@ -228,12 +230,15 @@ function shopEdit(id,redraw,del){
     const it=shop.find(i=>i.id===id); if(!it){closeSheet();toast('Iemand anders heeft dit product net van de lijst gehaald.');redraw();return}
     const g=parseFloat($('shg').value.replace(',','.'));
     it.name=n; it.g=g>0?(u==='st'?Math.round(g*10)/10:Math.round(g)):null; it.u=it.g?u:'';
-    const k=norm(n); if(a===guessAisle(n)) delete aisleOf[k]; else aisleOf[k]=a; save('cal.aisle',aisleOf); sharePush('aisle');
+    setAisle(n,a);
     saveShop(); closeSheet(); redraw();
   };
   $('shdel').onclick=()=>{closeSheet();del(id)};
 }
 function shopSheet(){ showTab('shop') }
+// vanuit Producten: staat het al op de lijst, en zet het er met één tik op (geeft een ongedaan-functie terug)
+const onShop=name=>{const k=norm(String(name||''));return shop.some(i=>!i.done&&norm(i.name)===k)};
+function shopQuick(name){ const before=JSON.stringify(shop); if(!shopAdd(name,null,'','')) return null; saveShop(); return shopUndo(before) }
 
 // ---------- Stash: wat je in huis wilt houden, met de beste prijs ----------
 const STATUS={ok:['Genoeg','ok'],low:['Bijna op','low'],out:['Op','out']}, NEXT={ok:'low',low:'out',out:'ok'};

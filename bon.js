@@ -335,20 +335,24 @@ function refPrice(name,size){
   return {base:base!=null?r2(base):null,low:low!=null&&isFinite(low)?r2(low):null,how};
 }
 
-// ---------- scherm Producten (vroeger Kassabonnen): producten, bonnen en per winkel ----------
-function open(){ view=view||'bon'; drawMain() }
+// ---------- scherm Producten (vroeger Kassabonnen): producten per soort, bonnen en per winkel ----------
+// Soort = dezelfde afdelingen als bij Boodschappen (shop.js: AISLES, aisleFor, setAisle); een andere keuze geldt op beide plekken.
+let pq='', pcat='';
+const AIS=()=>typeof AISLES!=='undefined'?AISLES:[['overig','Overig','🛒']];
+const catOf=n=>typeof aisleFor==='function'?aisleFor(n):'overig';
+const catName=c=>{const a=AIS().find(x=>x[0]===c);return a?a[2]+' '+a[1]:''};
+function open(){ view=view||'bon'; pq=''; pcat=''; drawMain() }
 function drawMain(o={}){
   const info=cjInfo(), ps=listProducts(), spent=bonnen.reduce((a,b)=>a+bonSum(b),0);
   openPage(`${pageHead({back:'Start',title:'Producten'})}
   <h1 class="ptitle">Producten</h1>
-  <p class="pmeta">Alles over wat je koopt: prijs, voedingswaarde en aanbiedingen. Scan je bonnen, dan vult de lijst zich vanzelf.</p>
-  <div class="card bn-scan"><div class="pbtn"><button class="pri" id="bncam">${ic('camera')}Bon scannen</button><button id="bnlib">${ic('image')}Kies foto</button><button id="bnpdf">${ic('file')}PDF lezen</button></div>
-    <button class="lnk bn-self" id="bnself">Of typ een bon zelf in</button><p class="sub" id="bnstat"></p></div>
+  <p class="pmeta">Alles wat je koopt, per soort. Met prijs en voedingswaarde, en in één tik op je boodschappenlijst of bij je calorieën.</p>
+  <div class="bn-tools"><button id="bncam">${ic('camera')}<span>Bon scannen</span></button><button id="bnlib">${ic('image')}<span>Foto van bon</span></button><button id="bnpdf">${ic('file')}<span>PDF-bon</span></button><button id="bnmkt">${ic('barcode')}<span>Product scannen</span></button></div>
+  <button class="lnk bn-self" id="bnself">Of typ een bon zelf in</button><p class="sub bn-stat" id="bnstat"></p>
   <input type="file" id="bnf1" accept="image/*" capture="environment" hidden><input type="file" id="bnf2" accept="image/*" hidden><input type="file" id="bnf4" accept="application/pdf,.pdf" hidden>
   ${window.aanbod?`<div class="card lrows"><button class="lrow" id="bnao"><span class="lic" style="--c:#ff9500">${ic('tag')}</span><span class="t">Aanbiedingen<small>${esc(aanbod.summary())}</small></span>${ic('chevR','ch')}</button></div>`:''}
-  <div class="card bn-chk"><b>${ic('tag')}Aanbieding checken</b><div class="mk-r"><input type="search" id="bnq" placeholder="Welk product? bijv. halfvolle melk" enterkeyhint="search" autocomplete="off"></div><div id="bnqr"></div>
-    <button class="lnk" id="bnmkt">${ic('barcode')}Of scan de streepjescode</button></div>
   <div class="segc" id="bnview"><button data-v="prod" class="${view==='prod'?'on':''}">Producten<span>${ps.length?' '+ps.length:''}</span></button><button data-v="bon" class="${view==='bon'?'on':''}">Bonnen<span>${bonnen.length?' '+bonnen.length:''}</span></button><button data-v="win" class="${view==='win'?'on':''}">Per winkel</button></div>
+  <div id="bnsrch"${view==='prod'?'':' hidden'}><div class="psearch">${ic('search')}<input type="search" id="bnq" value="${esc(pq)}" placeholder="Zoek een product" enterkeyhint="search" autocomplete="off"></div><div id="bnqr"></div></div>
   <div id="bnlist"></div>
   <p class="note">${bonnen.length?'Samen '+eur(spent)+' op '+bonnen.length+(bonnen.length===1?' bon':' bonnen')+'. ':''}${window.samen&&samen.on?'Bonnen, prijzen en producten deel je met '+esc(samen.name||'je huishouden')+'. De foto van een bon blijft op de telefoon die hem scande.':'Bonnen en prijzen blijven op je telefoon.'}<br>
   Winkelprijzen: ${info?'Checkjebon, '+info.s+' winkels, bijgewerkt '+new Date(info.t).toLocaleDateString('nl-NL',{day:'numeric',month:'long'})+'. ':'nog niet opgehaald. '}<button class="lnk" id="bncj">${info?'Bijwerken':'Ophalen'}</button></p>`,{tab:'home',keep:o.keep,back:o.back});
@@ -357,22 +361,39 @@ function drawMain(o={}){
   $('bncam').onclick=()=>$('bnf1').click(); $('bnlib').onclick=()=>$('bnf2').click();
   $('bnf1').onchange=()=>scan($('bnf1').files[0]); $('bnf2').onchange=()=>scan($('bnf2').files[0]);
   $('bnpdf').onclick=()=>$('bnf4').click(); $('bnf4').onchange=()=>scan($('bnf4').files[0]);
-  $('bnself').onclick=()=>edit({id:'',s:'',d:dkey(new Date()),tot:null,l:[{n:'',o:'',q:1,p:null,k:0,e:''}]},'');
   $('bnmkt').onclick=()=>{ if(window.markt) markt.open() };
+  $('bnself').onclick=()=>edit({id:'',s:'',d:dkey(new Date()),tot:null,l:[{n:'',o:'',q:1,p:null,k:0,e:''}]},'');
   if($('bnao')) $('bnao').onclick=()=>aanbod.open({from:'bon'});
-  $('bnview').onclick=e=>{const b=e.target.closest('button[data-v]'); if(!b) return; view=b.dataset.v; $('bnview').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); drawList()};
+  $('bnview').onclick=e=>{const b=e.target.closest('button[data-v]'); if(!b) return; view=b.dataset.v; $('bnview').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); $('bnsrch').hidden=view!=='prod'; drawList()};
   $('bncj').onclick=async()=>{ const b=$('bncj'); b.textContent='Ophalen…'; try{ await cjGet(true); toast('Winkelprijzen bijgewerkt.'); drawMain({keep:true}) }catch(e){ b.textContent='Opnieuw proberen'; toast('Ophalen lukt nu niet. Controleer je internet.') } };
-  $('bnq').oninput=suggest; $('bnq').onkeydown=e=>{if(e.key==='Enter'){const v=$('bnq').value.trim(); if(v) productPage({name:v})}};
-  drawList();
+  $('bnq').oninput=()=>{ pq=$('bnq').value; suggest(); drawList() };
+  $('bnq').onkeydown=e=>{if(e.key==='Enter'){const v=$('bnq').value.trim(); if(v){ $('bnq').blur(); productPage({name:v}) }}};
+  suggest(); drawList();
   // eens per week de winkelprijzen verversen, als je ze al eens hebt opgehaald
   if(info&&Date.now()-info.t>7*864e5&&navigator.onLine!==false) cjGet(true).catch(()=>{});
 }
+// onder het zoekveld: prijzen van wat je typt checken in alle winkels (vroeger 'Aanbieding checken')
 function suggest(){
-  const v=$('bnq').value.trim(), box=$('bnqr'); if(!v){box.innerHTML='';return}
-  const own=products().map(p=>({p,sc:score(v,p.n)})).filter(x=>x.sc>=.5).sort((a,b)=>b.sc-a.sc).slice(0,5);
-  box.innerHTML=`<div class="mk-hl">${own.map(x=>`<button data-k="${esc(x.p.k)}"><span>${esc(x.p.n)}</span><b>${eur(x.p.obs[0].paid)}</b></button>`).join('')}
-    <button data-q="1"><span>Zoek “${esc(v)}” in alle prijzen</span>${ic('chevR')}</button></div>`;
-  box.onclick=e=>{const b=e.target.closest('button'); if(!b) return; if(b.dataset.k){const p=products().find(x=>x.k===b.dataset.k); if(p) productPage({name:p.n,key:p.k})} else productPage({name:v})};
+  const v=$('bnq').value.trim(), box=$('bnqr'); if(!box) return; if(!v){box.innerHTML='';return}
+  box.innerHTML=`<button class="bn-pchk" data-q="1">${ic('tag')}<span>Prijs checken: “${esc(v)}” in alle winkels</span>${ic('chevR')}</button>`;
+  box.onclick=e=>{ if(e.target.closest('button[data-q]')) productPage({name:v}) };
+}
+// zoeken: begin van de naam of van een woord eerst, dan ergens in de naam
+const pRank=(n,q)=>{n=norm(n);return !q?0:n.startsWith(q)?0:n.split(' ').some(w=>w.startsWith(q))?1:n.includes(q)?2:9};
+// eén product zoals de keuzelijst bij Calorieën het gebruikt
+function catItem(p){ const o=p.obs[0], q=(nut[p.k]&&nut[p.k].qty)||''; return {k:p.k,n:p.n,bought:p.obs.length,s:o?o.s:'',x:nutOf(p.n),liq:/\d\s*(ml|cl|dl|l|liter)\b/i.test(q)||!!(o&&o.u==='ml')} }
+// op de boodschappenlijst zetten; ongedaan maken kan
+function toShop(p,redraw){
+  if(typeof shopQuick!=='function') return;
+  if(onShop(p.n)){ toast(p.n+' staat al op je boodschappenlijst.'); return }
+  const undo=shopQuick(p.n); if(!undo) return;
+  toast(p.n+' staat op je boodschappenlijst.',()=>{ undo(); if(redraw) redraw() }); if(redraw) redraw();
+}
+// bij je calorieën van vandaag: hoeveelheid kiezen zoals bij 'Wat heb je gegeten'
+function toCal(p){
+  if(typeof prodSheet!=='function') return;
+  try{ if(typeof day!=='undefined'&&dkey(day)!==dkey(new Date())) day=new Date() }catch(e){}
+  prodSheet(catItem(p));
 }
 function drawList(){
   const box=$('bnlist'); if(!box) return;
@@ -392,15 +413,31 @@ function drawList(){
     return;
   }
   if(view==='prod'){
-    const ps=listProducts();
+    const all=listProducts(), q=norm(pq.trim());
     const kc=p=>{const x=nutOf(p.n); return x&&x.v.kcal!=null?`<small class="bn-kc">${x.est?'± ':''}${fmtN(x.v.kcal,'kcal')} kcal per 100 g${x.v.prot!=null?' · '+fmtN(x.v.prot,'g')+' eiwit':''}</small>`:''};
-    box.innerHTML=ps.length?`<div class="card lrows">${ps.map(p=>{
-      if(!p.obs.length) return `<button class="lrow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small>Gescand, nog niet op een bon</small>${kc(p)}</span>${ic('chevR','ch')}</button>`;
+    if(!all.length){ box.innerHTML='<div class="card emptyst"><div class="eic">'+ic('cart')+'</div><b>Nog geen producten</b><p>Scan een bon, dan vult deze lijst zich vanzelf, netjes per soort. Of voeg een gescand product toe vanuit de Scanner.</p></div>'; box.onclick=null; return }
+    const hit=all.map(p=>({p,c:catOf(p.n),r:pRank(p.n,q)})).filter(x=>x.r<9);
+    const cnt={}; hit.forEach(x=>cnt[x.c]=(cnt[x.c]||0)+1);
+    if(pcat&&!cnt[pcat]) pcat='';
+    const groups=AIS().map(a=>[a,hit.filter(x=>x.c===a[0]&&(!pcat||pcat===a[0])).sort((x,y)=>x.r-y.r)]).filter(g=>g[1].length);
+    const row=({p})=>{
+      const on=typeof onShop==='function'&&onShop(p.n);
+      const acts=`<span class="bn-acts"><button class="bn-act${on?' on':''}" data-a="shop" aria-label="${on?'Staat op je boodschappenlijst':'Op je boodschappenlijst'}">${ic(on?'check':'cart')}</button><button class="bn-act cal" data-a="cal" aria-label="Bij je calorieën">${ic('plus')}</button></span>`;
+      if(!p.obs.length) return `<div class="lrow bn-prow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small>Gescand, nog niet op een bon</small>${kc(p)}</span>${acts}</div>`;
       const o=p.obs[0],b=median(p.obs.map(x=>x.r));
-      return `<button class="lrow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small>${p.obs.length}× gekocht · laatst ${eur(o.paid)}${o.e?'/kg':''}${!o.e&&o.per?' ('+perTxt(o.upaid,o.per)+')':''}${o.s?' bij '+esc(o.s):''}</small>${kc(p)}</span><span class="v">${eur(b)}</span>${ic('chevR','ch')}</button>`}).join('')}</div>
-      <p class="note">Rechts staat de normale prijs: het midden van wat je ervoor betaalde zonder korting. Groen is de voedingswaarde per 100 g of ml; ± is een schatting. Scan je een product in de Scanner, dan kun je het met voedingswaarden aan deze lijst toevoegen.</p>`
-      :'<div class="card emptyst"><b>Nog geen producten</b><p>Scan een bon, dan zie je hier per product wat het kostte. Of voeg een gescand product toe vanuit de Scanner.</p></div>';
-    box.onclick=e=>{const b=e.target.closest('button[data-k]'); if(!b) return; const p=ps.find(x=>x.k===b.dataset.k); if(p) productPage({name:p.n,key:p.k})};
+      return `<div class="lrow bn-prow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small><b class="bn-np">${eur(b)}</b> · ${p.obs.length}× gekocht · laatst ${eur(o.paid)}${o.e?'/kg':''}${!o.e&&o.per?' ('+perTxt(o.upaid,o.per)+')':''}${o.s?' bij '+esc(o.s):''}</small>${kc(p)}</span>${acts}</div>`};
+    box.innerHTML=`<div class="fchips bn-cats" id="bncat"><button data-c="" class="${pcat?'':'on'}">Alles <span>${hit.length}</span></button>${AIS().filter(a=>cnt[a[0]]).map(a=>`<button data-c="${a[0]}" class="${pcat===a[0]?'on':''}">${a[2]} ${esc(a[1].split(/,| en /)[0])} <span>${cnt[a[0]]}</span></button>`).join('')}</div>`
+      +(groups.length?groups.map(([a,xs])=>`<h2 class="aisle"><span class="aem" aria-hidden="true">${a[2]}</span>${esc(a[1])}<span class="an">${xs.length}</span></h2><div class="card lrows bn-plist">${xs.map(row).join('')}</div>`).join('')
+        +`<p class="note">${ic('cart','ni')} zet een product op je boodschappenlijst, ${ic('plus','ni')} schrijft het bij je calorieën van vandaag. Het bedrag vooraan is de normale prijs: het midden van wat je ervoor betaalde zonder korting. Groen is de voedingswaarde per 100 g of ml; ± is een schatting. Staat iets bij de verkeerde soort? Tik erop en kies een andere.</p>`
+        :`<div class="card emptyst"><b>Niets gevonden</b><p>Geen product met “${esc(pq.trim())}”. Check hierboven de prijs in alle winkels, of scan het product.</p></div>`);
+    const redraw=()=>{ const y=scrollY; drawList(); scrollTo(0,y) };
+    box.onclick=e=>{
+      const c=e.target.closest('#bncat button'); if(c){ pcat=c.dataset.c; drawList(); return }
+      const r=e.target.closest('[data-k]'); if(!r) return; const p=all.find(x=>x.k===r.dataset.k); if(!p) return;
+      const a=e.target.closest('button[data-a]');
+      if(!a) return productPage({name:p.n,key:p.k});
+      if(a.dataset.a==='shop') toShop(p,redraw); else toCal(p);
+    };
     return;
   }
   const list=[...bonnen].sort((a,b)=>(b.d||'').localeCompare(a.d||'')||b.t-a.t);
@@ -576,13 +613,25 @@ function productPage(q){
   openPage(`${pageHead({back:'Producten',title:esc(q.name)})}
   <h1 class="ptitle">${esc(p?p.n:q.name)}</h1>
   <p class="pmeta">${bought?p.obs.length+'× op je bonnen'+(p.obs[0].s?' · laatst bij '+esc(p.obs[0].s):''):p?'Gescand, nog niet op een bon':'Gezocht in je bonnen en de winkelprijzen'}</p>
-  ${p?`<div class="card bn-ren"><label>Naam</label><div class="mk-r"><input type="text" id="bnren" value="${esc(p.n)}"><button id="bnrenok">Wijzig</button></div><small>Zelfde product onder een andere naam? Geef het dezelfde naam, dan worden ze samengevoegd.</small></div>`:''}
+  ${p?`<div class="bn-pacts"><button class="pri" id="bnshop">${ic('cart')}<span></span></button><button id="bncal">${ic('plus')}Bij calorieën</button></div>
+  <div class="card lrows bn-cat"><button class="lrow" id="bncatb"><span class="t">Soort</span><span class="v" id="bncatv"></span>${ic('chevR','ch')}</button><div class="fchips wrap" id="bncat2" hidden></div></div>`:''}
   ${p?'<div class="card bn-nut" id="bnnut"></div>':''}
-  <div class="card bn-pc" id="bnpc"></div>`,{tab:'home'});
+  <div class="card bn-pc" id="bnpc"></div>
+  ${p?`<div class="card bn-ren"><label>Naam</label><div class="mk-r"><input type="text" id="bnren" value="${esc(p.n)}"><button id="bnrenok">Wijzig</button></div><small>Zelfde product onder een andere naam? Geef het dezelfde naam, dan worden ze samengevoegd.</small></div>`:''}
+`,{tab:'home'});
   $('rback').onclick=()=>drawMain({back:true});
   const z=p&&nut[p.k]&&nut[p.k].qty?nut[p.k].qty:'';
   priceCheck($('bnpc'),{name:p?p.n:q.name,key:p?p.k:'',code:q.code||(p&&nut[p.k]?nut[p.k].code:''),size:q.size||z});
   if(p) drawNut(p);
+  if(p){
+    const shopBtn=()=>{ const on=typeof onShop==='function'&&onShop(p.n), b=$('bnshop'); if(!b) return; b.classList.toggle('on',on); b.innerHTML=ic(on?'check':'cart')+'<span>'+(on?'Op je lijst':'Op boodschappenlijst')+'</span>' };
+    const cats=()=>{ const c=catOf(p.n); $('bncatv').textContent=catName(c); $('bncat2').innerHTML=AIS().map(a=>`<button data-c="${a[0]}" class="${a[0]===c?'on':''}">${a[2]} ${esc(a[1])}</button>`).join('') };
+    $('bncatb').onclick=()=>{ const h=$('bncat2'); h.hidden=!h.hidden; $('bncatb').classList.toggle('open',!h.hidden) };
+    shopBtn(); cats();
+    $('bnshop').onclick=()=>toShop(p,shopBtn);
+    $('bncal').onclick=()=>toCal(p);
+    $('bncat2').onclick=e=>{ const b=e.target.closest('button[data-c]'); if(!b||typeof setAisle!=='function') return; setAisle(p.n,b.dataset.c); cats(); $('bncat2').hidden=true; $('bncatb').classList.remove('open'); toast('Staat nu bij '+catName(b.dataset.c)+'.') };
+  }
   if(p) $('bnrenok').onclick=()=>{
     const n=$('bnren').value.trim(); if(!n||n===p.n) return; const nk=pk(n);
     bonnen.forEach(b=>b.l.forEach(l=>{ if(pk(l.n)===p.k){ l.n=n; learn(l) } })); saveBon();
@@ -626,7 +675,7 @@ function drawNut(p,form){
 window.bon={open,storeTable,storeCsv,parseReceipt,verdict,priceCheck,score,sizeOf,sizeText,sizeParse,packUnit,lineUnit,cjParse,refPrice,
   cjLoad:()=>cjGet(false),cjFetch:()=>cjGet(true),cjFind:(q,z)=>cjFind(q,z),cjReady:()=>!!cj,cjInfo,
   names:()=>products().map(p=>p.n), count:()=>listProducts().length,
-  catalog:()=>listProducts().map(p=>{const o=p.obs[0], q=(nut[p.k]&&nut[p.k].qty)||''; return {k:p.k,n:p.n,bought:p.obs.length,s:o?o.s:'',x:nutOf(p.n),liq:/\d\s*(ml|cl|dl|l|liter)\b/i.test(q)||!!(o&&o.u==='ml')}}),nutOf,nutName,nutAdd,nutAddAll,nutSync,nutLinked,matches:n=>products().map(p=>({n:p.n,sc:score(n,p.n)})).filter(x=>x.sc>=.5).sort((a,b)=>b.sc-a.sc).slice(0,3).map(x=>x.n),aliasOf:o=>alias[pk(o)],_data:()=>({bonnen,alias})};
+  catalog:()=>listProducts().map(catItem),nutOf,nutName,nutAdd,nutAddAll,nutSync,nutLinked,matches:n=>products().map(p=>({n:p.n,sc:score(n,p.n)})).filter(x=>x.sc>=.5).sort((a,b)=>b.sc-a.sc).slice(0,3).map(x=>x.n),aliasOf:o=>alias[pk(o)],_data:()=>({bonnen,alias})};
 // pas openen als alle scripts er zijn (anders kan openPage uit nav.js nog ontbreken)
 if(location.hash==='#bonnen') addEventListener('DOMContentLoaded',()=>setTimeout(open,0));
 })();
