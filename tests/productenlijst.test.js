@@ -45,7 +45,9 @@ const shot=process.argv[2];
   assert.ok(!(await p.$('#bnlist .lrow:has-text("Halfvolle melk") button[data-a=shop].on')));
   await p.click('#bnlist .lrow:has-text("Bananen") button[data-a=shop]');await p.waitForTimeout(150);
   await p.click('#bnlist .lrow:has-text("Bananen") button[data-a=shop]');
-  assert.strictEqual(await p.evaluate(()=>shop.filter(i=>i.name==='Bananen').length),1,'niet twee keer');
+  assert.strictEqual(await p.evaluate(()=>shop.filter(i=>i.name==='Bananen').length),0,'nog een keer tikken haalt hem eraf');
+  assert.ok(!(await p.$('#bnlist .lrow:has-text("Bananen") button[data-a=shop].on')));
+  await p.click('#bnlist .lrow:has-text("Bananen") button[data-a=shop]');assert.strictEqual(await p.evaluate(()=>shop.filter(i=>i.name==='Bananen').length),1);
   // bij de calorieën
   await p.click('#bnlist .lrow:has-text("Griekse yoghurt") button[data-a=cal]');await p.waitForSelector('#pqv');
   assert.strictEqual(await p.inputValue('#pqv'),'150');await p.click('#pok');await p.waitForTimeout(300);
@@ -56,6 +58,8 @@ const shot=process.argv[2];
   await p.click('#bnlist .lrow:has-text("Kattenvoer") .t');await p.waitForSelector('#bncatb');
   assert.strictEqual(await p.$eval('#bncat2 .on',x=>x.dataset.c),'huishouden');
   await p.click('#bnshop');assert.strictEqual(await p.textContent('#bnshop'),'Op je lijst');
+  await p.click('#bnshop');assert.strictEqual(await p.textContent('#bnshop'),'Op boodschappenlijst');assert.ok(!(await p.evaluate(()=>onShop('Kattenvoer'))));
+  await p.click('#bnshop');
   if(shot){await p.waitForTimeout(4700);await p.click('#bncatb');await p.waitForTimeout(300);await p.screenshot({path:shot+'-product.png'});await p.click('#bncatb')}
   await p.click('#bncatb');await p.click('#bncat2 button[data-c=overig]');assert.strictEqual(await p.$eval('#bncat2 .on',x=>x.dataset.c),'overig');
   assert.strictEqual(await p.evaluate(()=>aisleFor('Kattenvoer')),'overig');

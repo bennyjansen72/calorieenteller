@@ -385,7 +385,8 @@ function catItem(p){ const o=p.obs[0], q=(nut[p.k]&&nut[p.k].qty)||''; return {k
 // op de boodschappenlijst zetten; ongedaan maken kan
 function toShop(p,redraw){
   if(typeof shopQuick!=='function') return;
-  if(onShop(p.n)){ toast(p.n+' staat al op je boodschappenlijst.'); return }
+  // nog een keer tikken haalt het weer van de lijst
+  if(onShop(p.n)){ const undo=shopDrop(p.n); if(!undo) return; toast(p.n+' van je boodschappenlijst gehaald.',()=>{ undo(); if(redraw) redraw() }); if(redraw) redraw(); return }
   const undo=shopQuick(p.n); if(!undo) return;
   toast(p.n+' staat op je boodschappenlijst.',()=>{ undo(); if(redraw) redraw() }); if(redraw) redraw();
 }
@@ -427,13 +428,13 @@ function drawList(){
     const row=({p,e})=>{
       const ee=e?` · <span class="bn-eat">${e}× gegeten</span>`:'';
       const on=typeof onShop==='function'&&onShop(p.n);
-      const acts=`<span class="bn-acts"><button class="bn-act${on?' on':''}" data-a="shop" aria-label="${on?'Staat op je boodschappenlijst':'Op je boodschappenlijst'}">${ic(on?'check':'cart')}</button><button class="bn-act cal" data-a="cal" aria-label="Bij je calorieën">${ic('plus')}</button></span>`;
+      const acts=`<span class="bn-acts"><button class="bn-act${on?' on':''}" data-a="shop" aria-label="${on?'Van je boodschappenlijst halen':'Op je boodschappenlijst'}">${ic(on?'check':'cart')}</button><button class="bn-act cal" data-a="cal" aria-label="Bij je calorieën">${ic('plus')}</button></span>`;
       if(!p.obs.length) return `<div class="lrow bn-prow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small>Gescand, nog niet op een bon${ee}</small>${kc(p)}</span>${acts}</div>`;
       const o=p.obs[0],b=median(p.obs.map(x=>x.r));
       return `<div class="lrow bn-prow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small><b class="bn-np">${eur(b)}</b> · ${p.obs.length}× gekocht · laatst ${eur(o.paid)}${o.e?'/kg':''}${!o.e&&o.per?' ('+perTxt(o.upaid,o.per)+')':''}${o.s?' bij '+esc(o.s):''}${ee}</small>${kc(p)}</span>${acts}</div>`};
     box.innerHTML=`<div class="fchips bn-cats" id="bncat"><button data-c="" class="${pcat?'':'on'}">Alles <span>${hit.length}</span></button>${AIS().filter(a=>cnt[a[0]]).map(a=>`<button data-c="${a[0]}" class="${pcat===a[0]?'on':''}">${a[2]} ${esc(a[1].split(/,| en /)[0])} <span>${cnt[a[0]]}</span></button>`).join('')}</div>`
       +(groups.length?groups.map(([a,xs])=>(`<h2 class="aisle"><span class="aem" aria-hidden="true">${a[2]}</span>${esc(a[1])}<span class="an">${xs.length}</span></h2>`)+`<div class="card lrows bn-plist">${xs.map(row).join('')}</div>`).join('')
-        +`<p class="note">${ic('cart','ni')} zet een product op je boodschappenlijst, ${ic('plus','ni')} schrijft het bij je calorieën van vandaag. Per soort staat bovenaan wat je het vaakst koopt. Het bedrag vooraan is de normale prijs: het midden van wat je ervoor betaalde zonder korting. Groen is de voedingswaarde per 100 g of ml; ± is een schatting. Staat iets bij de verkeerde soort? Tik erop en kies een andere.</p>`
+        +`<p class="note">${ic('cart','ni')} zet een product op je boodschappenlijst (nog een keer tikken haalt het eraf), ${ic('plus','ni')} schrijft het bij je calorieën van vandaag. Per soort staat bovenaan wat je het vaakst koopt. Het bedrag vooraan is de normale prijs: het midden van wat je ervoor betaalde zonder korting. Groen is de voedingswaarde per 100 g of ml; ± is een schatting. Staat iets bij de verkeerde soort? Tik erop en kies een andere.</p>`
         :`<div class="card emptyst"><b>Niets gevonden</b><p>Geen product met “${esc(pq.trim())}”. Check hierboven de prijs in alle winkels, of scan het product.</p></div>`);
     const redraw=()=>{ const y=scrollY; drawList(); scrollTo(0,y) };
     box.onclick=e=>{
