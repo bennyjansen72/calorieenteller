@@ -381,6 +381,15 @@ function suggest(){
 // zoeken: begin van de naam of van een woord eerst, dan ergens in de naam
 const pRank=(n,q)=>{n=norm(n);return !q?0:n.startsWith(q)?0:n.split(' ').some(w=>w.startsWith(q))?1:n.includes(q)?2:9};
 // eén product zoals de keuzelijst bij Calorieën het gebruikt
+// kaartje bovenaan Producten: lijken deze twee hetzelfde?
+function dupHtml(){
+  if(pq.trim()) return '';
+  const ds=dupes(); if(!ds.length) return '';
+  const d=ds[0], n=x=>{const z=sizeTxt(x);return `<b>${esc(x.n)}</b>${z&&!norm(x.n).includes(norm(z))?' ('+esc(z)+')':''}`};
+  return `<div class="card bn-dup"><div class="bn-dh">${ic('copy')}<span>Zelfde product?</span>${ds.length>1?`<small>1 van ${ds.length}</small>`:''}</div>
+    <p>${n(d.drop)} en ${n(d.keep)} lijken hetzelfde. Samenvoegen telt de bonnen, prijzen en voedingswaarde bij elkaar op.</p>
+    <div class="pbtn"><button class="pri" data-dup="ja" data-i="0">Samenvoegen</button><button data-dup="nee" data-i="0">Niet hetzelfde</button></div></div>`;
+}
 function catItem(p){ const o=p.obs[0], q=(nut[p.k]&&nut[p.k].qty)||''; return {k:p.k,n:p.n,bought:p.obs.length,s:o?o.s:'',x:nutOf(p.n),liq:/\d\s*(ml|cl|dl|l|liter)\b/i.test(q)||!!(o&&o.u==='ml')} }
 // op de boodschappenlijst zetten; ongedaan maken kan
 function toShop(p,redraw){
@@ -433,12 +442,14 @@ function drawList(){
       const o=p.obs[0],b=median(p.obs.map(x=>x.r));
       return `<div class="lrow bn-prow" data-k="${esc(p.k)}"><span class="t">${esc(p.n)}<small><b class="bn-np">${eur(b)}</b> · ${p.obs.length}× gekocht · laatst ${eur(o.paid)}${o.e?'/kg':''}${!o.e&&o.per?' ('+perTxt(o.upaid,o.per)+')':''}${o.s?' bij '+esc(o.s):''}${ee}</small>${kc(p)}</span>${acts}</div>`};
     box.innerHTML=`<div class="fchips bn-cats" id="bncat"><button data-c="" class="${pcat?'':'on'}">Alles <span>${hit.length}</span></button>${AIS().filter(a=>cnt[a[0]]).map(a=>`<button data-c="${a[0]}" class="${pcat===a[0]?'on':''}">${a[2]} ${esc(a[1].split(/,| en /)[0])} <span>${cnt[a[0]]}</span></button>`).join('')}</div>`
+      +dupHtml()
       +(groups.length?groups.map(([a,xs])=>(`<h2 class="aisle"><span class="aem" aria-hidden="true">${a[2]}</span>${esc(a[1])}<span class="an">${xs.length}</span></h2>`)+`<div class="card lrows bn-plist">${xs.map(row).join('')}</div>`).join('')
         +`<p class="note">${ic('cart','ni')} zet een product op je boodschappenlijst (nog een keer tikken haalt het eraf), ${ic('plus','ni')} schrijft het bij je calorieën van vandaag. Per soort staat bovenaan wat je het vaakst koopt. Het bedrag vooraan is de normale prijs: het midden van wat je ervoor betaalde zonder korting. Groen is de voedingswaarde per 100 g of ml; ± is een schatting. Staat iets bij de verkeerde soort? Tik erop en kies een andere.</p>`
         :`<div class="card emptyst"><b>Niets gevonden</b><p>Geen product met “${esc(pq.trim())}”. Check hierboven de prijs in alle winkels, of scan het product.</p></div>`);
     const redraw=()=>{ const y=scrollY; drawList(); scrollTo(0,y) };
     box.onclick=e=>{
       const c=e.target.closest('#bncat button'); if(c){ pcat=c.dataset.c; drawList(); return }
+      const dd=e.target.closest('[data-dup]'); if(dd){ const d=dupes()[+dd.dataset.i]; if(d){ (dd.dataset.dup==='ja'?mergeDupe:notDupe)(d,redraw) } return }
       const r=e.target.closest('[data-k]'); if(!r) return; const p=all.find(x=>x.k===r.dataset.k); if(!p) return;
       const a=e.target.closest('button[data-a]');
       if(!a) return productPage({name:p.n,key:p.k});
@@ -613,6 +624,50 @@ function edit(b,img,note,x){
     saveBon(); leaveGuard=null; toast('Bon verwijderd.'); drawMain({back:true}) };
 }
 
+// ---------- dubbele producten: 'AH Bananen' en 'Bananen' zijn hetzelfde; vragen of ze samen moeten ----------
+// Een product hernoemen (of samenvoegen met een ander): alle bonregels krijgen de nieuwe naam, de voedingswaarde verhuist mee.
+function renameProduct(k,n){
+  const nk=pk(n);
+  bonnen.forEach(b=>b.l.forEach(l=>{ if(pk(l.n)===k){ l.n=n; learn(l) } })); saveBon();
+  if(nut[k]&&nk!==k){ if(!nut[nk]) nut[nk]={...nut[k],n:n}; delete nut[k]; saveNut() } else if(nut[nk]){ nut[nk].n=n; saveNut() }
+  return nk;
+}
+let notSame=load('cal.notsame',{});
+// bekende inhoud van een product: uit de bonnen, de naam of het gescande etiket
+const sizeTxt=p=>{ const z=sizeFor(p.n)||sizeParse(p.n)||(nut[p.k]&&nut[p.k].qty?sizeParse(nut[p.k].qty):null); return z?sizeText(z):'' };
+const pairK=(a,b)=>[a,b].sort().join('|');
+const coreT=n=>[...new Set(toks(n).filter(w=>!STORE_W.has(w)))];
+// zelfde woorden zonder winkelmerk en inhoud, of één woord extra ('Lactofree melk' en 'Lactofree halfvolle melk');
+// 'kip' en 'kip met rijst' blijven apart (samengesteld product)
+function likeSame(a,b){
+  if(/(^| )(met|en|of)( |$)/.test(norm(a)+' | '+norm(b))) return false;
+  if(sameName(a,b)) return true;
+  const x=coreT(a), y=coreT(b); if(!x.length||!y.length) return false;
+  const [sm,lg]=x.length<=y.length?[x,y]:[y,x];
+  return lg.length-sm.length<=1 && sm.every(w=>lg.includes(w)) && (sm.length>=2||lg.length<=2);
+}
+// paren die op elkaar lijken en waar je nog geen 'niet hetzelfde' op zei; het product dat je het vaakst kocht houdt zijn naam
+function dupes(){
+  const ps=listProducts().filter(p=>!SKIP.test(p.k)), out=[], used=new Set();
+  for(let i=0;i<ps.length;i++) for(let j=i+1;j<ps.length;j++){
+    const a=ps[i], b=ps[j]; if(used.has(a.k)||used.has(b.k)||notSame[pairK(a.k,b.k)]||!likeSame(a.n,b.n)) continue;
+    // andere inhoud (cola 1,5 l en blikjes 33 cl) is een ander product: dan niet voorstellen
+    const za=sizeTxt(a), zb=sizeTxt(b); if(za&&zb&&za!==zb) continue;
+    const keep=(b.obs.length>a.obs.length||(b.obs.length===a.obs.length&&cleanName(b.n).length<cleanName(a.n).length))?b:a, drop=keep===a?b:a;
+    out.push({keep,drop}); used.add(a.k); used.add(b.k);
+  }
+  return out;
+}
+function mergeDupe(d,done){
+  const before=JSON.stringify({bonnen,nut,alias});
+  const n=STORE_W.has(norm(String(d.keep.n).split(/\s+/)[0]))&&!STORE_W.has(norm(String(d.drop.n).split(/\s+/)[0]))?d.drop.n.length<d.keep.n.length?d.drop.n:cleanName(d.keep.n):d.keep.n;
+  if(n!==d.keep.n) renameProduct(d.keep.k,n);
+  renameProduct(d.drop.k,n);
+  toast(d.drop.n+' en '+d.keep.n+' zijn nu één product.',()=>{ const o=JSON.parse(before); bonnen=o.bonnen; nut=o.nut; alias=o.alias; saveBon(); saveNut(); done() });
+  done();
+}
+function notDupe(d,done){ notSame[pairK(d.keep.k,d.drop.k)]=1; try{save('cal.notsame',notSame)}catch(e){} done() }
+
 // ---------- één product: prijshistorie, normale prijs en aanbieding checken ----------
 function productPage(q){
   const p=q.key?listProducts().find(x=>x.k===q.key):null, bought=p&&p.obs.length;
@@ -639,9 +694,7 @@ function productPage(q){
     $('bncat2').onclick=e=>{ const b=e.target.closest('button[data-c]'); if(!b||typeof setAisle!=='function') return; setAisle(p.n,b.dataset.c); cats(); $('bncat2').hidden=true; $('bncatb').classList.remove('open'); toast('Staat nu bij '+catName(b.dataset.c)+'.') };
   }
   if(p) $('bnrenok').onclick=()=>{
-    const n=$('bnren').value.trim(); if(!n||n===p.n) return; const nk=pk(n);
-    bonnen.forEach(b=>b.l.forEach(l=>{ if(pk(l.n)===p.k){ l.n=n; learn(l) } })); saveBon();
-    if(nut[p.k]&&nk!==p.k){ if(!nut[nk]) nut[nk]={...nut[p.k],n:n}; delete nut[p.k]; saveNut() } else if(nut[nk]){ nut[nk].n=n; saveNut() }
+    const n=$('bnren').value.trim(); if(!n||n===p.n) return; const nk=renameProduct(p.k,n);
     toast('Naam gewijzigd.'); productPage({name:n,key:nk});
   };
 }

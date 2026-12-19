@@ -10,12 +10,29 @@ const shot=process.argv[2];
   const b=await chromium.launch(),c=await b.newContext({...devices['iPhone 14'],serviceWorkers:'block',colorScheme:'light'}),p=await c.newPage();
   const errs=[];p.on('pageerror',e=>errs.push(e.message));
   await c.addInitScript(()=>{ if(localStorage.getItem('seeded'))return; localStorage.setItem('seeded','1');
-    localStorage.setItem('cal.bonnen',JSON.stringify([{id:'b1',s:'Albert Heijn',d:'2026-12-08',t:1,l:[{n:'Griekse yoghurt',p:2.49,q:1},{n:'Kattenvoer',p:3.1,q:1},{n:'Halfvolle melk',p:1.19,q:1,m:1000,u:'ml'},{n:'Bananen',p:1.69,q:1},{n:'Volkoren brood',p:2.19,q:1},{n:'Kipfilet',p:5.49,q:1},{n:'Jonge kaas plakken',p:3.29,q:1},{n:'Achterham',p:1.99,q:1},{n:'Kipfilet plakjes',p:1.89,q:1},{n:'Hagelslag puur',p:2.15,q:1},{n:'Havermout',p:1.29,q:1}]},
-      {id:'b2',s:'Jumbo',d:'2026-12-12',t:2,l:[{n:'Halfvolle melk',p:1.15,q:1,m:1000,u:'ml'},{n:'Bananen',p:1.59,q:1},{n:'Cola zero',p:2.39,q:1,m:1500,u:'ml'}]}]));
+    localStorage.setItem('cal.bonnen',JSON.stringify([{id:'b1',s:'Albert Heijn',d:'2026-12-08',t:1,l:[{n:'Griekse yoghurt',p:2.49,q:1},{n:'Kattenvoer',p:3.1,q:1},{n:'Halfvolle melk',p:1.19,q:1,m:1000,u:'ml'},{n:'Bananen',p:1.69,q:1},{n:'Volkoren brood',p:2.19,q:1},{n:'Kipfilet',p:5.49,q:1},{n:'Jonge kaas plakken',p:3.29,q:1},{n:'Achterham',p:1.99,q:1},{n:'Kipfilet plakjes',p:1.89,q:1},{n:'Hagelslag puur',p:2.15,q:1},{n:'Havermout',p:1.29,q:1},{n:'AH Bananen',p:1.79,q:1},{n:'Lactofree melk',p:1.65,q:1},{n:'Coca cola',p:2.49,q:1,m:1500,u:'ml'},{n:'Coca cola blikjes',p:5.49,q:1,m:1980,u:'ml',st:6}]},
+      {id:'b2',s:'Jumbo',d:'2026-12-12',t:2,l:[{n:'Halfvolle melk',p:1.15,q:1,m:1000,u:'ml'},{n:'Bananen',p:1.59,q:1},{n:'Cola zero',p:2.39,q:1,m:1500,u:'ml'},{n:'Lactofree halfvolle melk',p:1.69,q:1},{n:'Coca cola',p:2.39,q:1,m:1500,u:'ml'},{n:'Coca cola',p:0.99,q:1,m:330,u:'ml'}]}]));
     localStorage.setItem('cal.prodnut',JSON.stringify({'griekse yoghurt':{n:'Griekse yoghurt',code:'1',v:{kcal:121,prot:4.5,carb:3.5,fat:10,sat:7,sug:3.5},serving:150,t:1},
       'pindakaas':{n:'Pindakaas',code:'2',v:{kcal:620,prot:25,carb:12,fat:50},serving:null,qty:'350 g',t:2}}));
     localStorage.setItem('cal.entries',JSON.stringify([1,2,3].map(i=>({id:i,d:'2026-12-1'+i,t:i,name:'Kipfilet',kcal:150,sc:'g',cat:'eigen'})).concat([{id:9,d:'2026-12-14',t:9,name:'bananen',kcal:90,sc:'g',cat:'fruit'}])))});
   await p.goto(url);await p.click('#hbon');await p.waitForSelector('#bnlist h2.aisle');
+  // dubbele producten: vragen of ze samen moeten (v4.29)
+  await p.waitForSelector('.bn-dup');
+  let dup=await p.textContent('.bn-dup p');assert.ok(dup.includes('AH Bananen')&&dup.includes('Bananen'),dup);
+  if(shot){await p.waitForTimeout(700);await p.evaluate(()=>scrollTo(0,330));await p.waitForTimeout(200);await p.screenshot({path:shot+'-dubbel.png'});await p.evaluate(()=>scrollTo(0,0))}
+  await p.click('.bn-dup [data-dup=ja]');await p.waitForTimeout(200);
+  let all=await p.$$eval('#bnlist .lrow .t',x=>x.map(e=>e.firstChild.textContent));
+  assert.ok(all.includes('Bananen')&&!all.includes('AH Bananen'),all.join());
+  assert.ok((await p.textContent('#bnlist .lrow:has-text("Bananen")')).includes('3× gekocht'));
+  // twee vragen over halfvolle melk; 'niet hetzelfde' en dan de volgende
+  const asked=[];
+  while(await p.$('.bn-dup')){ asked.push(await p.textContent('.bn-dup p')); await p.click('.bn-dup [data-dup=nee]');await p.waitForTimeout(200); assert.ok(asked.length<4) }
+  assert.ok(asked.some(d=>d.includes('Lactofree melk')&&d.includes('Lactofree halfvolle melk')),asked.join(' / '));
+  assert.ok(!asked.some(d=>d.includes('Coca cola')),'andere inhoud');
+  // cola 1,5 l en blikjes: andere inhoud, niet voorstellen
+  assert.ok(!(await p.$('.bn-dup')),'geen vraag meer: '+(await p.$('.bn-dup')?await p.textContent('.bn-dup p'):''));
+  assert.ok(JSON.parse(await p.evaluate(()=>localStorage.getItem('cal.notsame')))['lactofree halfvolle melk|lactofree melk']);
+  await p.reload();await p.waitForSelector('#bnlist h2.aisle');assert.ok(!(await p.$('.bn-dup')),'nee blijft onthouden');
   const heads=await p.$$eval('#bnlist h2.aisle',x=>x.map(e=>e.childNodes[1].textContent));
   assert.deepStrictEqual(heads.slice(0,4),['Groente en fruit','Brood en gebak','Vlees, vis en vega','Vleeswaren'],heads.join());
   assert.ok(heads.includes('Drogisterij en huishouden')&&heads.includes('Dranken')&&heads.includes('Beleg'),heads.join());
@@ -29,7 +46,7 @@ const shot=process.argv[2];
   if(shot){await p.waitForTimeout(700);await p.screenshot({path:shot+'-lijst.png'});await p.evaluate(()=>scrollTo(0,420));await p.waitForTimeout(200);await p.screenshot({path:shot+'-lijst2.png'})}
   // soort kiezen met de chips
   await p.click('#bncat button[data-c=zuivel]');
-  assert.deepStrictEqual(await p.$$eval('#bnlist .lrow .t',x=>x.map(e=>e.firstChild.textContent)),['Halfvolle melk','Griekse yoghurt'],'vaakst gekocht bovenaan');
+  assert.deepStrictEqual(await p.$$eval('#bnlist .lrow .t',x=>x.map(e=>e.firstChild.textContent)).then(a=>a.slice(0,2)),['Halfvolle melk','Griekse yoghurt'],'vaakst gekocht bovenaan');
   await p.click('#bncat button[data-c=""]');
   // zoeken
   await p.fill('#bnq','ban');assert.deepStrictEqual(await p.$$eval('#bnlist .lrow .t',x=>x.map(e=>e.firstChild.textContent)),['Bananen']);
@@ -69,7 +86,7 @@ const shot=process.argv[2];
   assert.ok((await p.textContent('#bncat button[data-c=snoep]')).includes('1'));
   // binnen een soort: vaakst gekocht bovenaan, dan vaakst gegeten (v4.27)
   const names=()=>p.$$eval('#bnlist .lrow .t',x=>x.map(e=>e.firstChild.textContent));
-  await p.click('#bncat button[data-c=zuivel]');assert.deepStrictEqual(await names(),['Halfvolle melk','Griekse yoghurt']);
+  await p.click('#bncat button[data-c=zuivel]');assert.deepStrictEqual((await names()).slice(0,2),['Halfvolle melk','Griekse yoghurt']);
   await p.click('#bncat button[data-c=""]');
   assert.ok((await p.textContent('#bnlist .lrow:has-text("Kipfilet")')).includes('3× gegeten'));
   if(shot){await p.waitForTimeout(4700);await p.evaluate(()=>scrollTo(0,330));await p.waitForTimeout(200);await p.screenshot({path:shot+'-gegeten.png'})}
