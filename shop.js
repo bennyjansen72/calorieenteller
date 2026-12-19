@@ -241,6 +241,8 @@ function shopEdit(id,redraw,del){
 function shopSheet(){ showTab('shop') }
 // vanuit Producten: staat het al op de lijst, en zet het er met één tik op (geeft een ongedaan-functie terug)
 const onShop=name=>{const k=norm(String(name||''));return shop.some(i=>!i.done&&norm(i.name)===k)};
+// vanuit Producten: weer van de lijst halen (alles met die naam dat nog niet gehaald is)
+function shopDrop(name){ const k=norm(String(name||'')), before=JSON.stringify(shop), n=shop.length; shop=shop.filter(i=>i.done||norm(i.name)!==k); if(shop.length===n) return null; saveShop(); return shopUndo(before) }
 function shopQuick(name){ const before=JSON.stringify(shop); if(!shopAdd(name,null,'','')) return null; saveShop(); return shopUndo(before) }
 
 // ---------- Stash: wat je in huis wilt houden, met de beste prijs ----------
