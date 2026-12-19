@@ -236,7 +236,8 @@ function cjFind(q,size){
   if(!cj) return [];
   const a=toks(q), need=a.length<=2?1:.67, sz=sizeOf(size||q);
   if(!a.length) return [];
-  const hits=[]; for(const p of cj.list){ const sc=score(q,p.n); if(sc>=need) hits.push({...p,sc}) }
+  const ok=typeof productMatch==='function'?productMatch:()=>true;
+  const hits=[]; for(const p of cj.list){ const sc=score(q,p.n); if(sc>=need&&ok(q,p.n)) hits.push({...p,sc}) }
   let list=hits; if(sz){ const same=hits.filter(p=>sameSize(sizeOf(p.z),sz)); if(same.length) list=same }
   return list.sort((x,y)=>y.sc-x.sc||x.p-y.p).slice(0,12);
 }

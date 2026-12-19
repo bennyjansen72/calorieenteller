@@ -80,6 +80,10 @@ function guessAisle(name){
   return 'overig';
 }
 const aisleFor=name=>{const own=aisleOf[norm(String(name||''))];return AISLE[own]?own:guessAisle(name)};
+// hoort een winkelproduct of aanbieding echt bij jouw product? Niet als het een andere soort is
+// (bij 'citroen' geen citroenlimonade of afwasmiddel citroen) of een samengesteld product (LijstPrijs.composite).
+function sameKind(q,name){ const a=aisleFor(q), b=guessAisle(name); return a==='overig'||b==='overig'||a===b }
+function productMatch(q,name){ const LP=window.LijstPrijs; if(LP&&LP.composite(LP.syn(q),name)) return false; return sameKind(q,name) }
 // afdeling kiezen (ook vanuit Producten): alleen bewaren als die afwijkt van de gok
 function setAisle(name,a){ const k=norm(String(name||'')); if(!k||!AISLE[a]) return; if(a===guessAisle(name)) delete aisleOf[k]; else aisleOf[k]=a; try{save('cal.aisle',aisleOf)}catch(e){} sharePush('aisle') }
 
