@@ -164,7 +164,7 @@ assert.deepStrictEqual(li.l.map(l=>[l.n,l.q,l.p,l.e]),[['Volle melk',1,1.09,''],
   await p.waitForSelector('#bndel'); p.once('dialog',d=>d.accept()); await p.click('#bndel'); await p.waitForSelector('text=Bon verwijderd');
   assert.strictEqual(await p.evaluate(()=>bon._data().bonnen.length),1);
   // terug naar start
-  await p.click('#rback'); await p.waitForSelector('#hbon'); assert((await p.textContent('#hbon')).includes('1 bon'));
+  await p.click('#rback'); await p.waitForSelector('#hbon'); assert(/Producten\s*\d+ producten/.test(await p.textContent('#hbon')),await p.textContent('#hbon'));
 
   // ----- in de supermarkt-scan: aanbieding checken met Open Prices -----
   await p.click('#hmkt'); await p.fill('#mkcode','8710000000001'); await p.click('#mkgo'); await p.waitForSelector('.mk-prod');
@@ -176,6 +176,8 @@ assert.deepStrictEqual(li.l.map(l=>[l.n,l.q,l.p,l.e]),[['Volle melk',1,1.09,''],
 
   // ----- opnieuw laden: alles bewaard, #bonnen opent het scherm -----
   await p.goto(url+'#bonnen'); await p.reload(); await p.waitForSelector('text=Bon scannen');
+  assert.strictEqual(await p.$eval('#bnview .on',x=>x.dataset.v),'prod','Producten staat voorop');
+  await p.click('#bnview button[data-v=bon]');
   assert.strictEqual(await p.$$eval('#bnlist .lrow',x=>x.length),1);
   // back-up bevat de bonnen
   assert(await p.evaluate(()=>KEYS.includes('bonnen')&&KEYS.includes('bonalias')));

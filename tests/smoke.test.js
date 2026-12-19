@@ -94,7 +94,8 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   const t0=(await p.textContent('#total')).replace(/\D/g,'');
   await p.click('#chips button >> nth=0');
   assert(+(await p.textContent('#total')).replace(/\D/g,'')>+t0,'suggestie toegevoegd');
-  assert(!(await p.isVisible('#chips button')),'suggesties weg na kiezen');
+  assert.strictEqual(await p.inputValue('#txt'),'','veld leeg na kiezen');
+  await p.evaluate(()=>txt.blur());await p.waitForTimeout(200);
   // meerdere recepten in een keer
   await p.evaluate(()=>{recipes.push({id:'z',name:'Soep',por:'2',notes:'',ings:[{name:'bouillon',g:'400',k:'10',p:'1',c:'1',f:'0'}]});saveRecipes()});
   const t1=+(await p.textContent('#total')).replace(/\D/g,'');
@@ -257,8 +258,12 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,q.url.split('?')[0]==
   assert((await p.textContent('#ringl')).includes('boven je doel')&&await p.evaluate(()=>$('ringprg').classList.contains('over')),'ring boven doel');
   await p.click('[data-add=diner]');assert(await p.isVisible('#motag'),'label avondeten in de balk');
   await send('een appel');if(await p.isVisible('#qok'))await p.click('#qok');
-  assert(!(await p.isVisible('#motag')),'label weg na toevoegen');
+  assert(await p.isVisible('#motag'),'label blijft staan na toevoegen');
   assert((await p.textContent('.mom[data-mo=diner]')).toLowerCase().includes('appel'),'appel bij avondeten');
+  await send('een banaan');if(await p.isVisible('#qok'))await p.click('#qok');
+  assert((await p.textContent('.mom[data-mo=diner]')).toLowerCase().includes('banaan'),'ook het volgende gaat naar avondeten');
+  await p.click('#motag');assert(!(await p.isVisible('#motag')),'label weg na wegtikken');
+  await p.click('[data-add=lunch]');await p.evaluate(()=>txt.blur());await p.waitForTimeout(200);await p.click('#tab-home');await p.click('#tab-today');assert(!(await p.isVisible('#motag')),'label weg na verlaten van Calorieën');
   await p.click('.mom[data-mo=diner] .t');assert(await p.isVisible('#logrows .row'),'moment opent');
   await p.click('#logrows .row:has-text("appel")');await p.click('#emo [data-m=snack]');await p.click('#eok');await p.waitForTimeout(400);
   // terug bij avondeten staat de appel er niet meer (wat de test eerder at, telt tussen 17 en 21.30 uur ook als avondeten)

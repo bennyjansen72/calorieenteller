@@ -17,6 +17,7 @@ function showTab(t,o={}){
   if(det.hidden) tabY[tab]=scrollY;
   det.hidden=true; det.innerHTML=''; det.className='page detail';
   document.body.classList.remove('indetail','selecting');
+  if(t!=='today'&&typeof addMoment!=='undefined'&&addMoment) setMoment(null); // weg van Calorieën: niet meer naar ontbijt/lunch
   setTabUI(t);
   document.querySelectorAll('.page[data-tab]').forEach(p=>{p.hidden=p.dataset.tab!==t;p.classList.remove('push','pop')});
   renderTab(t);
@@ -78,23 +79,25 @@ function renderMe(){
   $('m4').onclick=()=>$('m4f').click(); $('m4f').onchange=()=>{if($('m4f').files[0])importData($('m4f').files[0])};
 }
 
-// ---------- het beginscherm: grote balken naar Boodschappen, Recepten en Calorieën, daaronder Scanner en (als laatste) Kassabonnen ----------
+// ---------- het beginscherm: grote balken naar Calorieën en Boodschappen, daaronder Scanner, Producten en Recepten ----------
 function renderHome(){
   const h=new Date().getHours(), hi=h<6?'Goedenacht':h<12?'Goedemorgen':h<18?'Goedemiddag':'Goedenavond';
   const sm=load('cal.samen',null), nl=n=>Math.round(n).toLocaleString('nl-NL');
   const open=shop.filter(i=>!i.done).length, low=stash.filter(s=>s.status!=='ok').length;
-  const nf=recipes.filter(isFav).length, nb=load('cal.bonnen',[]).length;
+  const nf=recipes.filter(isFav).length, nb=load('cal.bonnen',[]).length, np=window.bon&&bon.count?bon.count():0;
   const tk=dkey(new Date()), eaten=entries.filter(e=>e.d===tk).reduce((a,e)=>a+e.kcal,0), d0=day; day=new Date(); const G=dayGoal(); day=d0;
   const pct=G&&G.g?Math.min(100,Math.round(eaten/G.g*100)):0;
   const bar=(id,cls,icon,title,sub,extra)=>`<button class="hbar ${cls}" id="${id}"><span class="hbi">${ic(icon)}</span><span class="hbt"><b>${title}</b><span>${sub}</span>${extra||''}</span>${ic('chevR','hbc')}<span class="hbbg">${ic(icon)}</span></button>`;
+  const small=(id,cls,icon,title,sub)=>`<button class="hmkt${cls?' '+cls:''}" id="${id}"><span class="hbi">${ic(icon)}</span><span class="hbt"><b>${title}</b><span>${sub}</span></span>${ic('chevR','hbc')}</button>`;
+  const psub=(np?np+(np===1?' product':' producten')+' · ':nb?nb+(nb===1?' bon':' bonnen')+' · ':'')+(window.aanbod?aanbod.summary():'Prijzen, voedingswaarde en aanbiedingen');
   $('pg-home').innerHTML=`<header class="lt home-h"><div><small>${new Date().toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'})}</small><h1>${hi}</h1>${sm&&sm.name?`<p class="hfam">${ic('users')}${esc(sm.name)}</p>`:''}</div></header>
   <div class="hbars">
-  ${bar('hshop','shop','cart','Boodschappen',open?open+(open===1?' product':' producten')+' op de lijst':'Nog niets op de lijst',low?`<em>${low} in de stash bijna op</em>`:'')}
-  ${bar('hrec','rec','book','Recepten',recipes.length?recipes.length+(recipes.length===1?' recept':' recepten')+(nf?' · '+nf+' favoriet':''):'Voeg je eerste recept toe')}
   ${bar('hcal','cal','flame','Calorieën',G?nl(eaten)+' van '+nl(G.g)+' kcal vandaag':nl(eaten)+' kcal gegeten vandaag',G?`<i class="hprog"><i style="width:${pct}%"></i></i>`:'')}
+  ${bar('hshop','shop','cart','Boodschappen',open?open+(open===1?' product':' producten')+' op de lijst':'Nog niets op de lijst',low?`<em>${low} in de stash bijna op</em>`:'')}
   </div>
-  <button class="hmkt" id="hmkt"><span class="hbi">${ic('barcode')}</span><span class="hbt"><b>Scanner</b><span>Scan een product en zie wat erin zit</span></span>${ic('chevR','hbc')}</button>
-  <button class="hmkt hbon" id="hbon"><span class="hbi">${ic('scan')}</span><span class="hbt"><b>Kassabonnen</b><span>${nb?nb+(nb===1?' bon':' bonnen')+' · ':''}${window.aanbod?esc(aanbod.summary()):'Scan je bon en check aanbiedingen'}</span></span>${ic('chevR','hbc')}</button>`;
+  ${small('hmkt','','barcode','Scanner','Scan een product en zie wat erin zit')}
+  ${small('hbon','hbon','tag','Producten',esc(psub))}
+  ${small('hrec','hrecs','book','Recepten',recipes.length?recipes.length+(recipes.length===1?' recept':' recepten')+(nf?' · '+nf+' favoriet':''):'Voeg je eerste recept toe')}`;
   $('hmkt').onclick=()=>markt.open();
   $('hbon').onclick=()=>{ if(window.bon) bon.open() };
   $('hshop').onclick=()=>showTab('shop',{top:true,anim:'push'});

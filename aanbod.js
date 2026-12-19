@@ -152,7 +152,7 @@ function drawMain(o={}){
     return {i,os:[...per.values()].sort((a,b)=>eachOf(a)-eachOf(b)).slice(0,4)} }).filter(x=>x.os.length);
   const byStore=new Map(); act.forEach(x=>{ const s=x.s||'Andere winkel'; if(!byStore.has(s)) byStore.set(s,[]); byStore.get(s).push(x) });
   const info=bon.cjInfo(), dr=drops.slice().sort((a,b)=>b.t-a.t);
-  openPage(`${pageHead({back:from==='shop'?'Boodschappen':from==='home'?'Start':'Kassabonnen',title:'Aanbiedingen'})}
+  openPage(`${pageHead({back:from==='shop'?'Boodschappen':from==='home'?'Start':'Producten',title:'Aanbiedingen'})}
   <h1 class="ptitle">Aanbiedingen</h1>
   <p class="pmeta">De folders van je supermarkten staan hieronder, elke ochtend bijgewerkt. In de winkel kun je ook een etiket of bordje fotograferen.</p>
   <input type="file" id="aof1" accept="image/*" capture="environment" hidden><input type="file" id="aof2" accept="image/*" hidden>
