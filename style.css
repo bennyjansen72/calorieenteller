@@ -944,3 +944,5 @@ a.btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decora
 .bn-cat .lrow .ch{transition:transform .2s}.bn-cat .lrow.open .ch{transform:rotate(90deg)}
 .bn-cat #bncat2{padding:2px 0 14px;gap:7px}.bn-cat #bncat2[hidden]{display:none}
 .bn-cat .fchips.wrap button{height:32px;font-size:13.5px;padding:0 12px}
+/* Producten: hoe vaak gegeten (v4.27) */
+.bn-prow .t small .bn-eat{color:var(--ac2)}

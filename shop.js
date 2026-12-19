@@ -47,21 +47,24 @@ function fmtAmt(g,u){
 }
 
 // ----- afdelingen, in de volgorde waarin je meestal door de supermarkt loopt -----
-const AISLES=[['groente','Groente en fruit','🥦'],['brood','Brood en gebak','🍞'],['vlees','Vlees, vis en vega','🥩'],['kaas','Kaas en vleeswaren','🧀'],['zuivel','Zuivel en eieren','🥛'],
-  ['ontbijt','Ontbijt en beleg','🥣'],['pasta','Pasta, rijst en wereldkeuken','🍝'],['conserven','Soepen, sauzen en conserven','🥫'],['bakken','Bakken, kruiden en olie','🧂'],
+const AISLES=[['groente','Groente en fruit','🥦'],['brood','Brood en gebak','🍞'],['vlees','Vlees, vis en vega','🥩'],['vleeswaren','Vleeswaren','🥓'],['kaas','Kaas','🧀'],['zuivel','Zuivel en eieren','🥛'],
+  ['beleg','Beleg','🍯'],['ontbijt','Ontbijt','🥣'],['pasta','Pasta, rijst en wereldkeuken','🍝'],['conserven','Soepen, sauzen en conserven','🥫'],['bakken','Bakken, kruiden en olie','🧂'],
   ['koffie','Koffie en thee','☕'],['snoep','Snoep, koek en chips','🍪'],['dranken','Dranken','🥤'],['diepvries','Diepvries','🧊'],['huishouden','Drogisterij en huishouden','🧴'],['overig','Overig','🛒']];
 const AISLE=Object.fromEntries(AISLES.map(a=>[a[0],a]));
 // de volgorde van deze regels telt: 'pindakaas' moet bij ontbijt landen voordat 'kaas' het pakt
 const AISLE_RX=[
   ['huishouden',/wc ?papier|toiletpapier|keukenrol|keukenpapier|tissue|zakdoek|afwas|vaatwas|wasmiddel|wasverzachter|schoonmaak|reiniger|bleek|vuilniszak|afvalzak|tandpasta|tandenborstel|shampoo|conditioner|douche|zeep|deo|scheer|luier|billendoek|maandverband|tampon|pleister|paracetamol|ibuprofen|vitamine|batterij|\b(alu|aluminium|vershoud|huishoud)?folie\b|bakpapier|diepvrieszak|boterhamzak|kaars|spons|aansteker|lucifer|kattenvoer|hondenvoer|dierenvoer|kattenbak/],
   ['diepvries',/diepvries|bevroren|roomijs|\bijs(je|jes)?\b|ijsblok|visstick|friet(?!saus)|patat(?!saus)|kroket|frikandel|bitterbal|pizza/],
-  ['ontbijt',/pindakaas|hagelslag|vlokken|\bjam\b|confituur|\bstroop\b|honing|chocopasta|nutella|muisjes|ontbijtkoek|peperkoek|cornflakes|muesli|granola|cruesli|havermout|brinta|ontbijtgranen|beschuit|cracker|rijstwafel|knackebro|speculoospasta|appelstroop/],
+  // 'pindakaas' moet bij beleg landen voordat 'kaas' het pakt
+  ['beleg',/pindakaas|hagelslag|chocoladevlokken|vlokken|\bjam\b|confituur|\bstroop\b|honing|chocopasta|chocoladepasta|nutella|muisjes|speculoospasta|appelstroop|hummus|smeerkaas|\bbeleg\b|sandwichspread|notenpasta|amandelpasta/],
+  ['ontbijt',/ontbijtkoek|peperkoek|cornflakes|muesli|granola|cruesli|havermout|brinta|ontbijtgranen|beschuit|cracker|rijstwafel|knackebro/],
   ['koffie',/koffie|espresso|cappuccino|\bthee|theezak|rooibos|kamille|cacao(?!poeder)/],
   ['pasta',/pasta(?!saus)|spaghetti|macaroni|penne|fusilli|farfalle|tagliatelle|lasagne|\brijst|basmati|risotto|noedel|\bmie\b|\bbami|\bnasi|couscous|bulgur|quinoa|tortilla|wrap|taco|burrito|kokosmelk|sojasaus|ketjap|sambal|curry|boemboe|woksaus|teriyaki|gnocchi|tahin/],
   ['conserven',/tomatenpuree|passata|tomatenblok|gepelde tomat|tomatensaus|pastasaus|soep(?!groente)|bouillon|\bblik|in blik|bruine bonen|witte bonen|kidneybonen|kikkererwt|linzen|spliterwt|\bmais\b|augurk|zilverui|olijven|kappertjes|appelmoes|mayo|ketchup|mosterd|saus\b|pesto|dressing|piccalilly/],
   ['bakken',/\bbloem\b|meel\b|zelfrijzend|suiker|vanille|bakpoeder|\bgist\b|maizena|custard|cacaopoeder|chocoladedruppel|pannenkoekmix|pannenkoekenmix|olie\b|azijn|\bzout\b|\bpeper\b|kruiden(?!boter)|paprikapoeder|kaneel|nootmuskaat|oregano|kerrie|komijn|laurier|gedroogde|paneermeel|rozijnen|sesam/],
   ['zuivel',/melk|yoghurt|kwark|skyr|\bvla\b|room\b|slagroom|kookroom|creme fraiche|boter|margarine|halvarine|\beieren|\bei\b|eitjes|toetje|pudding|kefir|chocomel|zuivel|griesmeel/],
-  ['kaas',/kaas|feta|mozzarella|parmez|parmigiano|ricotta|mascarpone|brie\b|camembert|gouda|\bham\b|achterham|salami|rookvlees|filet americain|leverworst|boterhamworst|cervelaat|chorizo|pate\b|smeerworst|hummus|gerookte zalm|zalm gerookt|beleg/],
+  ['vleeswaren',/vleeswaren|\bham\b|achterham|beenham|salami|rookvlees|filet americain|leverworst|boterhamworst|cervelaat|chorizo|pate\b|smeerworst|gerookte zalm|zalm gerookt|(kip|kalkoen)(filet)? ?(plakjes|plakken|beleg)|gebraden gehakt|pastrami|prosciutto|serrano|coppa|fricandeau|ontbijtspek|grillworst|katenspek|runderrookvlees/],
+  ['kaas',/kaas|feta|mozzarella|parmez|parmigiano|ricotta|mascarpone|brie\b|camembert|gouda|burrata|halloumi|geitenkaas|roomkaas/],
   ['vlees',/vlees|gehakt|\bkip|kippen|drumstick|biefstuk|steak|varken|speklap|\bspek\b|spekjes|bacon|worst|hamburger|schnitzel|karbonade|ossenhaas|\blam\b|lams|shoarma|gyros|kalkoen|\bvis|zalm|kabeljauw|tonijn|garnal|mossel|pangasius|tilapia|makreel|haring|tofu|tempeh|vega|falafel|schol|forel/],
   ['brood',/brood|bolletje|stokbrood|croissant|krentenbol|pistolet|bagel|pita|naan|ciabatta|focaccia|taart|gebak|cake|muffin|tompouce|donut|stol\b/],
   ['dranken',/sap\b|sappen|jus d orange|water\b|\bspa\b|frisdrank|\bcola|fanta|sprite|ice ?tea|limonade|siroop|ranja|\bbier|\bpils|wijn|prosecco|cava\b|champagne|energy|tonic|cassis|smoothie|kombucha|drinken/],
