@@ -16,6 +16,8 @@
 }}
 body[data-tab=today]:not(.indetail):not(.kb){--bb:calc(var(--tb) + 64px)}
 body.kb{--bb:calc(64px + var(--kbo,0px))}
+body.mot[data-tab=today]:not(.indetail):not(.kb){--bb:calc(var(--tb) + 108px)}
+body.mot.kb[data-tab=today]{--bb:calc(108px + var(--kbo,0px))}
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;text-size-adjust:100%}
@@ -158,6 +160,15 @@ body:not([data-tab=today]) .dock,body.indetail .dock{display:none}
 .field input{flex:1;min-width:0;height:100%;border:0;background:none;color:var(--tx);padding:0 14px 0 11px;font-size:17px;outline:none}
 .motag{flex:none;height:32px;border:0;border-radius:16px;background:var(--acs);color:var(--ac2);font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:3px;padding:0 8px 0 12px}
 .motag .i{width:15px;height:15px;stroke-width:2.6}
+/* het uur bij ontbijt, lunch, avondeten of tussendoor, boven het invoerveld */
+.motime{max-width:560px;height:36px;margin:0 auto 8px;display:flex;align-items:center;gap:8px}
+.moset{position:relative;flex:none;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 13px 0 10px;border-radius:18px;background:var(--acs);color:var(--ac2)}
+.moset .i{width:18px;height:18px;stroke-width:2.2}.moset b{font-size:16px;font-variant-numeric:tabular-nums}
+.moset input{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;padding:0;margin:0;font-size:16px;-webkit-appearance:none;appearance:none;cursor:pointer}
+.mopick{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;margin-right:-14px;padding-right:14px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.mopick::-webkit-scrollbar{display:none}
+.mopick button{flex:none;height:36px;border:0;border-radius:18px;padding:0 12px;background:var(--in);color:var(--tx);font-size:15px;font-variant-numeric:tabular-nums}
+.mopick button.on{background:var(--ac);color:var(--on-ac);font-weight:600}
 @media(prefers-color-scheme:dark){.field,.scanbtn{background:var(--in)}}
 .addbtn{color:var(--ac2)}.addbtn .i{width:24px;height:24px;stroke-width:2.2}
 .scanbtn{width:46px;height:46px;border-radius:23px;border:0;background:var(--card);box-shadow:var(--sh);color:var(--tx);flex:none;display:grid;place-items:center;padding:0}
