@@ -1,4 +1,4 @@
-const APP_VERSION='4.34.0';
+const APP_VERSION='4.35.0';
 // ---------- helpers ----------
 const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9,.;+ ]/g,' ').replace(/\s+/g,' ').trim();
@@ -179,10 +179,38 @@ function setMoment(k){
   addMoment=MOQ[k]?k:null; const tag=$('motag'), m=MOMENTS.find(x=>x[0]===addMoment);
   tag.hidden=!m; tag.innerHTML=m?esc(m[1])+ic('x'):''; tag.setAttribute('aria-label',m?'Invoer gaat naar '+m[1]+'. Tik om te stoppen.':'');
   $('txt').placeholder=m?'Wat at je?':'Wat heb je gegeten?';
+  moTime=null; moRow();
   if(m) $('txt').focus(); typeChips();
 }
+// het uur bij het gekozen moment: staat boven het invoerveld en geldt voor alles wat je daarna invoert.
+// Zegt of typt iemand zelf een tijd ("om half 9"), dan gaat die voor.
+let moTime=null, moTimes=load('cal.motimes',{}); // moTimes: het uur dat je de vorige keer per moment koos
+const MOUR={ontbijt:'08:00',lunch:'12:30',diner:'18:30'};
+const MOPICK={ontbijt:['06:30','07:00','07:30','08:00','08:30','09:00','09:30','10:00'],lunch:['11:30','12:00','12:30','13:00','13:30','14:00'],diner:['17:00','17:30','18:00','18:30','19:00','19:30','20:00','20:30'],snack:['10:00','11:00','14:00','15:00','16:00','17:00','20:00','21:00','22:00']};
+// voorstel: het uur dat je koos, anders dat van wat er al bij dit moment staat, anders nu (als het er de tijd voor is), anders je gewone uur
+function moClock(){
+  if(moTime) return moTime;
+  const k=addMoment, now=Date.now(), today=dkey(day)===dkey(new Date());
+  if(k==='snack') return hm(stamp());
+  const es=entries.filter(e=>e.d===dkey(day)&&momentOf(e)===k); if(es.length) return hm(Math.max(...es.map(e=>e.t)));
+  if(today&&momentOf({t:now})===k) return hm(now);
+  const u=moTimes[k]||MOUR[k];
+  return today&&u>hm(now)?hm(now):u;
+}
+function moStamp(){ if(!addMoment) return null; const [h,m]=moClock().split(':'); return atTime(+h,+m); }
+function moRow(){
+  const el=$('motime'), k=addMoment; el.hidden=!k; document.body.classList.toggle('mot',!!k); if(!k) return;
+  const v=moClock(), n=hm(Date.now()), today=dkey(day)===dkey(new Date()), at=$('mopick').scrollLeft;
+  $('moclock').textContent=v; if($('moin').value!==v) $('moin').value=v;
+  $('mopick').innerHTML=(today?`<button data-t="${n}" class="${v===n?'on':''}">Nu</button>`:'')+MOPICK[k].filter(t=>!today||t<=n).map(t=>`<button data-t="${t}" class="${v===t?'on':''}">${t}</button>`).join('');
+  $('mopick').scrollLeft=at;
+}
+function pickTime(v){ if(!/^\d\d:\d\d$/.test(v)||!addMoment) return; moTime=v; if(addMoment!=='snack'){moTimes[addMoment]=v;save('cal.motimes',moTimes)} moRow(); }
+$('mopick').onmousedown=e=>e.preventDefault(); // het toetsenbord blijft open
+$('mopick').onclick=e=>{const b=e.target.closest('button');if(b)pickTime(b.dataset.t)};
+$('moin').oninput=()=>pickTime($('moin').value);
 function addItems(items,tm,img){
-  const t=tm||stamp(), ids=[];
+  const t=tm||moStamp()||stamp(), ids=[];
   items.forEach((it,i)=>{const e={id:Date.now()+i+Math.random(),d:dkey(day),t:t+i,name:it.name,amt:it.amt,kcal:it.kcal,sc:it.sc,cat:it.cat,count:it.count??null,unit:it.unit??null,per:it.per??null,liq:it.liq??null};const mm=it.m||(it.m100&&it.k100>=0?(it.k100>0?{p:+(it.m100[0]*it.kcal/it.k100).toFixed(1),c:+(it.m100[1]*it.kcal/it.k100).toFixed(1),f:+(it.m100[2]*it.kcal/it.k100).toFixed(1)}:{p:0,c:0,f:0}):macros(it.kcal,it.cat,it.name));if(mm)e.m=mm;if(img)e.img=img;if(addMoment)e.mo=addMoment;entries.push(e);ids.push(e.id)});
   save('cal.entries',entries); render(); // het gekozen moment blijft staan, zodat je er meer aan kunt toevoegen
   const k=items.reduce((a,b)=>a+b.kcal,0), hm=new Date(t).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
@@ -355,7 +383,7 @@ function renderCounts(){
   if(document.body.dataset.tab==='home'&&typeof renderHome==='function') renderHome(); // beginscherm actueel houden
 }
 function render(){
-  typeChips(); renderCounts();
+  typeChips(); moRow(); renderCounts();
   const k=dkey(day), today=dkey(new Date()), list=entries.filter(e=>e.d===k).sort((a,b)=>a.t-b.t);
   const ws=workouts.filter(w=>w.d===k), plan=plans[k];
   const total=list.reduce((a,e)=>a+e.kcal,0);
@@ -1005,7 +1033,7 @@ function wtlBind(all){
 $('weekbtn').onclick=weekSheet;
 
 // ---------- menu, back-up, maaltijden, diagnose ----------
-const KEYS=['entries','custom','workouts','plans','codes','prof','meals','last','steps','weights','wtimes','recipes','shop','stash','aisle','shophist','bonnen','bonalias','aanbod','aanbodalias','aanbodwinkel','prodnut','notsame'];
+const KEYS=['entries','custom','workouts','plans','codes','prof','meals','last','steps','weights','wtimes','motimes','recipes','shop','stash','aisle','shophist','bonnen','bonalias','aanbod','aanbodalias','aanbodwinkel','prodnut','notsame'];
 async function exportData(){
   const data={app:'calorieenteller',version:APP_VERSION,at:new Date().toISOString()};
   KEYS.forEach(k=>data[k]=load('cal.'+k,null));
@@ -1043,8 +1071,8 @@ async function diagSheet(){
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 (function(){const lb=+localStorage.getItem('cal.lastbackup')||0;if(entries.length>=15&&(!lb||Date.now()-lb>14*864e5)&&localStorage.getItem('cal.nudge')!==dkey(new Date())){localStorage.setItem('cal.nudge',dkey(new Date()));setTimeout(()=>toast('Tip: maak een back-up via Ik, onderaan in de balk.'),1500)}})();
 // ---------- nav ----------
-$('prev').onclick=()=>{day.setDate(day.getDate()-1);render()};
-$('next').onclick=()=>{day.setDate(day.getDate()+1);render()};
+$('prev').onclick=()=>{moTime=null;day.setDate(day.getDate()-1);render()};
+$('next').onclick=()=>{moTime=null;day.setDate(day.getDate()+1);render()};
 
 // ---------- input ----------
 const txt=$('txt');
